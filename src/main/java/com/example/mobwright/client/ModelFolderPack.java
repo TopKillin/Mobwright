@@ -2,6 +2,7 @@ package com.example.mobwright.client;
 
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.model.ModelFiles;
+import com.example.mobwright.model.SkinFiles;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.AbstractPackResources;
@@ -18,30 +19,34 @@ import net.minecraft.world.flag.FeatureFlagSet;
 import javax.annotation.Nullable;
 import java.io.InputStream;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 /**
- * Makes the game treat config/mobwright/models as a resource pack that is always on,
- * so models can be dropped in without building one.
+ * Makes the game treat the models and skins folders as a resource pack that is always on,
+ * so files can be dropped in without building one.
  */
 final class ModelFolderPack extends AbstractPackResources {
-    private final ModelFiles files;
+    private final Map<String, Path> files;
 
-    private ModelFolderPack(PackLocationInfo location, ModelFiles files) {
+    private ModelFolderPack(PackLocationInfo location, Map<String, Path> files) {
         super(location);
         this.files = files;
     }
 
-    /** The folder is looked through again every time resources reload (F3+T). */
+    /** The folders are looked through again every time resources reload (F3+T). */
     static Pack create() {
-        PackLocationInfo location = new PackLocationInfo("mobwright_models", Component.literal("Mobwright models"),
+        PackLocationInfo location = new PackLocationInfo("mobwright_models", Component.literal("Mobwright files"),
                 PackSource.BUILT_IN, Optional.empty());
         Pack.ResourcesSupplier supplier = new Pack.ResourcesSupplier() {
             @Override
             public PackResources openPrimary(PackLocationInfo info) {
-                return new ModelFolderPack(info, ModelFiles.scan(MobwrightMod.folder().resolve("models")));
+                Map<String, Path> files = new HashMap<>(ModelFiles.scan(MobwrightMod.folder().resolve("models")).resources());
+                files.putAll(SkinFiles.scan(MobwrightMod.folder().resolve("skins")).resources());
+                return new ModelFolderPack(info, files);
             }
 
             @Override
@@ -49,7 +54,7 @@ final class ModelFolderPack extends AbstractPackResources {
                 return openPrimary(info);
             }
         };
-        Pack.Metadata metadata = new Pack.Metadata(Component.literal("Files from config/mobwright/models"),
+        Pack.Metadata metadata = new Pack.Metadata(Component.literal("Models and skins from config/mobwright"),
                 PackCompatibility.COMPATIBLE, FeatureFlagSet.of(), List.of(), false);
         return new Pack(location, supplier, metadata, new PackSelectionConfig(true, Pack.Position.TOP, false));
     }
@@ -64,14 +69,14 @@ final class ModelFolderPack extends AbstractPackResources {
     @Override
     public IoSupplier<InputStream> getResource(PackType type, ResourceLocation location) {
         if (type != PackType.CLIENT_RESOURCES || !location.getNamespace().equals(MobwrightMod.MODID)) return null;
-        Path file = files.resources().get(location.getPath());
+        Path file = files.get(location.getPath());
         return file == null ? null : IoSupplier.create(file);
     }
 
     @Override
     public void listResources(PackType type, String namespace, String folder, ResourceOutput output) {
         if (type != PackType.CLIENT_RESOURCES || !namespace.equals(MobwrightMod.MODID)) return;
-        files.resources().forEach((path, file) -> {
+        files.forEach((path, file) -> {
             if (path.startsWith(folder + "/")) {
                 output.accept(ResourceLocation.fromNamespaceAndPath(namespace, path), IoSupplier.create(file));
             }

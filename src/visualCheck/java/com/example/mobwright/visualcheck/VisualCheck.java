@@ -58,7 +58,13 @@ public final class VisualCheck {
 
     public VisualCheck() {
         NeoForge.EVENT_BUS.addListener(this::onTick);
+        int tick = 40;
+        if (!"npcs".equals(System.getProperty("visualCheck.only"))) tick = mobsAndSpells();
+        new NpcCheck(this, minecraft).addSteps(tick);
+    }
 
+    /** Returns the tick at which it's done. */
+    private int mobsAndSpells() {
         at(40, () -> {
             command("gamerule doMobSpawning false");
             command("gamerule doDaylightCycle false");
@@ -185,7 +191,7 @@ public final class VisualCheck {
             }));
             tick += 60;
         }
-        at(tick, minecraft::stop);
+        return tick;
     }
 
     private static void writeCasters() {
@@ -214,16 +220,16 @@ public final class VisualCheck {
         return mob;
     }
 
-    private void at(int tick, Runnable step) { script.put(tick, step); }
+    void at(int tick, Runnable step) { script.put(tick, step); }
 
-    private void onServer(Consumer<ServerLevel> work) {
+    void onServer(Consumer<ServerLevel> work) {
         MinecraftServer server = minecraft.getSingleplayerServer();
         server.execute(() -> work.accept(server.overworld()));
     }
 
-    private void command(String command) { minecraft.player.connection.sendCommand(command); }
+    void command(String command) { minecraft.player.connection.sendCommand(command); }
 
-    private void shot(String name) {
+    void shot(String name) {
         if (!name.contains("chat")) minecraft.gui.getChat().clearMessages(false);
         Screenshot.grab(minecraft.gameDirectory, name + ".png", minecraft.getMainRenderTarget(), message -> {});
     }

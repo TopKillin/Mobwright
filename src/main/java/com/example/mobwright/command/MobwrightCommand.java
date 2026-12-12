@@ -29,7 +29,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import java.util.List;
 import java.util.TreeMap;
 
-/** /mobwright spawn, list and reload. The spawner part is in {@link SpawnerCommand}. */
+/** /mobwright spawn, list and reload. The rest is in {@link SpawnerCommand} and {@link NpcCommand}. */
 @EventBusSubscriber(modid = MobwrightMod.MODID)
 public final class MobwrightCommand {
     private static final int MAX_PROBLEMS_SHOWN = 10;
@@ -49,6 +49,7 @@ public final class MobwrightCommand {
                                                 .executes(context -> spawn(context, IntegerArgumentType.getInteger(context, "amount"),
                                                         Vec3Argument.getVec3(context, "position")))))))
                 .then(SpawnerCommand.build())
+                .then(NpcCommand.build())
                 .then(Commands.literal("list").executes(MobwrightCommand::list))
                 .then(Commands.literal("reload").executes(MobwrightCommand::reload)));
     }
@@ -104,9 +105,10 @@ public final class MobwrightCommand {
         MobLoader.Result result = Mobs.reload(source.getServer());
         int count = result.mobs().size();
         int spawners = result.spawners().size();
-        source.sendSuccess(() -> Component.literal("Loaded " + count + (count == 1 ? " mob and " : " mobs and ")
-                + spawners + (spawners == 1 ? " spawner." : " spawners.")
-                + " Changed a model? Press F3+T too.").withStyle(ChatFormatting.GREEN), true);
+        int npcs = result.npcs().size();
+        source.sendSuccess(() -> Component.literal("Loaded " + count + (count == 1 ? " mob, " : " mobs, ")
+                + spawners + (spawners == 1 ? " spawner and " : " spawners and ") + npcs + (npcs == 1 ? " NPC." : " NPCs.")
+                + " Changed a model or skin? Press F3+T too.").withStyle(ChatFormatting.GREEN), true);
         List<Problems.Problem> problems = result.problems();
         for (Problems.Problem problem : problems.subList(0, Math.min(MAX_PROBLEMS_SHOWN, problems.size()))) {
             source.sendSystemMessage(Component.literal(problem.toString())

@@ -1,11 +1,19 @@
 package com.example.mobwright;
 
+import com.example.mobwright.network.DialogPayloads;
+import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.network.PlayAnimationPayload;
+import com.example.mobwright.npc.Conversations;
+import com.example.mobwright.npc.NpcEditing;
 import com.mojang.logging.LogUtils;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import org.slf4j.Logger;
 
 import java.io.IOException;
@@ -20,11 +28,12 @@ import java.util.function.Consumer;
  * Where things live:
  *  - config/   reading YAML files and describing mistakes in them
  *  - mob/      what a custom mob is, loading them, spawning them, their drops and boss bars
+ *  - npc/      NPCs: what they are, talking to them, and saving changes from the editor
  *  - skill/    WHEN (Trigger), IF (Condition), WHO (Targeter), DO (Actions), and SkillRunner that runs it all
  *  - spawner/  kinds of spawners, where they stand in the world, and making them work
  *  - link/     working together with the MagicSpells mod
- *  - model/    finding Blockbench files
- *  - client/   showing Blockbench models (only used on the player's side)
+ *  - model/    finding Blockbench files and skins
+ *  - client/   showing models and skins, the dialog screen and the NPC editor (only used on the player's side)
  *  - command/  /mobwright
  */
 @Mod(MobwrightMod.MODID)
@@ -32,11 +41,16 @@ public class MobwrightMod {
     public static final String MODID = "mobwright";
     public static final Logger LOGGER = LogUtils.getLogger();
 
-    /** Set by the client side of the mod. Stays empty on a dedicated server, which can't show animations. */
-    public static Consumer<PlayAnimationPayload> animationHandler = payload -> {};
+    /**
+     * What to do with messages from the server. Set by the client side of the mod.
+     * Stays empty on a dedicated server, which has no screen to show anything on.
+     */
+    public static Consumer<CustomPacketPayload> clientHandler = payload -> {};
 
     public MobwrightMod(IEventBus modEventBus) {
         ModAttachments.ATTACHMENT_TYPES.register(modEventBus);
+        ModEntities.ENTITY_TYPES.register(modEventBus);
+        modEventBus.addListener(ModEntities::addAttributes);
         modEventBus.addListener(MobwrightMod::registerPayloads);
         copyExamples(folder());
         // Everything else uses @EventBusSubscriber classes, which NeoForge finds automatically.
@@ -48,14 +62,28 @@ public class MobwrightMod {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        event.registrar("1").playToClient(PlayAnimationPayload.TYPE, PlayAnimationPayload.CODEC,
-                (payload, context) -> animationHandler.accept(payload));
+        PayloadRegistrar registrar = event.registrar("2");
+        registrar.playToClient(PlayAnimationPayload.TYPE, PlayAnimationPayload.CODEC, MobwrightMod::toClient);
+        registrar.playToClient(DialogPayloads.Show.TYPE, DialogPayloads.Show.CODEC, MobwrightMod::toClient);
+        registrar.playToClient(DialogPayloads.Close.TYPE, DialogPayloads.Close.CODEC, MobwrightMod::toClient);
+        registrar.playToClient(EditorPayloads.Open.TYPE, EditorPayloads.Open.CODEC, MobwrightMod::toClient);
+        registrar.playToClient(EditorPayloads.SaveResult.TYPE, EditorPayloads.SaveResult.CODEC, MobwrightMod::toClient);
+        registrar.playToServer(DialogPayloads.Answer.TYPE, DialogPayloads.Answer.CODEC, (answer, context) ->
+                Conversations.answer((ServerPlayer) context.player(), answer.number(), answer.answer()));
+        registrar.playToServer(EditorPayloads.Save.TYPE, EditorPayloads.Save.CODEC, (save, context) ->
+                NpcEditing.save((ServerPlayer) context.player(), save.id(), save.yaml()));
+    }
+
+    private static void toClient(CustomPacketPayload payload, IPayloadContext context) {
+        clientHandler.accept(payload);
     }
 
     /** First start only: deleting an example keeps it deleted, because the folder still exists. */
     static void copyExamples(Path folder) {
         copyAll(folder.resolve("mobs"), "mobs/examples.yml");
         copyAll(folder.resolve("spawners"), "spawners/examples.yml");
+        copyAll(folder.resolve("npcs"), "npcs/old_tom.yml");
+        copyAll(folder.resolve("skins"), "skins/old_tom.png");
         copyAll(folder.resolve("models"), "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png");
     }
 

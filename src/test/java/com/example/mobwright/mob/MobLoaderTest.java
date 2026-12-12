@@ -57,7 +57,7 @@ class MobLoaderTest {
 
     @Test
     void shippedExamplesHaveNoProblems() throws Exception {
-        for (String file : List.of("mobs/examples.yml", "spawners/examples.yml", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png")) {
+        for (String file : List.of("mobs/examples.yml", "spawners/examples.yml", "npcs/old_tom.yml", "skins/old_tom.png", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png")) {
             Files.createDirectories(folder.resolve(file).getParent());
             try (InputStream in = MobLoader.class.getResourceAsStream("/examples/" + file)) {
                 assertNotNull(in, file);
@@ -69,6 +69,7 @@ class MobLoaderTest {
         assertEquals(Set.of("ember_brute", "frost_archer", "brood_mother", "broodling"), result.mobs().keySet());
 
         assertEquals(Set.of("brute_lair", "spider_nest"), result.spawners().keySet());
+        assertEquals(Set.of("start", "about", "advice"), result.npcs().get("old_tom").dialog().pages().keySet());
 
         MobDefinition brute = result.mobs().get("ember_brute");
         assertEquals(EntityType.ZOMBIE, brute.base());
@@ -94,6 +95,11 @@ class MobLoaderTest {
         MobLoader.Result camp = loadFile("spawners/test.yml", readme.substring(spawner, readme.indexOf("```", spawner)), result);
         assertEquals(List.of(), camp.problems());
         assertTrue(camp.spawners().containsKey("goblin_camp"));
+
+        int npc = readme.indexOf("```yaml\nguard:") + "```yaml\n".length();
+        MobLoader.Result guard = loadFile("npcs/test.yml", readme.substring(npc, readme.indexOf("```", npc)), camp);
+        assertTrue(guard.npcs().containsKey("guard"), guard.problems()::toString);
+        assertEquals(1, guard.problems().size(), "only the missing skin: " + guard.problems());
     }
 
     @Test

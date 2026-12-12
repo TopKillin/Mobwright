@@ -22,10 +22,10 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Helpers for tests that need a running game. The game runs on its own thread, so all world access goes through here. */
-record TestServer(MinecraftServer server, Path folder) {
+public record TestServer(MinecraftServer server, Path folder) {
 
     /** NeoForge's test server starts without any worlds. The first test that needs one loads them. */
-    TestServer {
+    public TestServer {
         server.submit(() -> {
             if (server.overworld() != null) return;
             try {
@@ -43,21 +43,28 @@ record TestServer(MinecraftServer server, Path folder) {
     }
 
     /** Replaces the mob files with this text and loads it. */
-    MobLoader.Result load(String yaml) throws IOException {
+    public MobLoader.Result load(String yaml) throws IOException {
         Files.createDirectories(folder.resolve("mobs"));
         Files.writeString(folder.resolve("mobs/test.yml"), yaml);
         return call(level -> Mobs.reload(server, folder));
     }
 
     /** Adds spawners to the mobs that are already loaded. */
-    MobLoader.Result loadSpawners(String yaml) throws IOException {
+    public MobLoader.Result loadSpawners(String yaml) throws IOException {
         Files.createDirectories(folder.resolve("spawners"));
         Files.writeString(folder.resolve("spawners/test.yml"), yaml);
         return call(level -> Mobs.reload(server, folder));
     }
 
+    /** Adds NPCs to the mobs that are already loaded. */
+    public MobLoader.Result loadNpcs(String yaml) throws IOException {
+        Files.createDirectories(folder.resolve("npcs"));
+        Files.writeString(folder.resolve("npcs/test.yml"), yaml);
+        return call(level -> Mobs.reload(server, folder));
+    }
+
     /** A pretend player that mobs and spawners notice. */
-    FakePlayer addPlayer(Vec3 position) {
+    public FakePlayer addPlayer(Vec3 position) {
         return call(level -> {
             FakePlayer player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "Tester"));
             player.moveTo(position);
@@ -67,7 +74,7 @@ record TestServer(MinecraftServer server, Path folder) {
     }
 
     /** Removes every mob, item, player and spawner. */
-    void cleanUp() {
+    public void cleanUp() {
         run(level -> {
             PlacedSpawners placed = PlacedSpawners.of(level);
             while (!placed.spots().isEmpty()) placed.removeNearest(placed.spots().get(0).pos, 1);
@@ -78,12 +85,12 @@ record TestServer(MinecraftServer server, Path folder) {
         ticks(2);
     }
 
-    <T> T call(Function<ServerLevel, T> work) {
+    public <T> T call(Function<ServerLevel, T> work) {
         Supplier<T> task = () -> work.apply(server.overworld());
         return server.submit(task).join();
     }
 
-    void run(Consumer<ServerLevel> work) {
+    public void run(Consumer<ServerLevel> work) {
         call(level -> {
             work.accept(level);
             return null;
@@ -91,7 +98,7 @@ record TestServer(MinecraftServer server, Path folder) {
     }
 
     /** Waits until the game has run this many more full ticks. */
-    void ticks(int amount) {
+    public void ticks(int amount) {
         int until = server.getTickCount() + amount + 1;
         long giveUp = System.currentTimeMillis() + 20_000;
         while (server.getTickCount() < until) {

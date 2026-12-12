@@ -81,21 +81,28 @@ public final class SkillRunner {
             if (targets.isEmpty()) return; // nobody there: don't waste the cooldown
         }
         if (skill.cooldown() > 0) data.setReadyAt(skill, now + skill.cooldown());
-        runSteps(context, skill, targets, 0);
+        runSteps(context, skill.steps(), targets, 0);
     }
 
-    private static void runSteps(SkillContext context, Skill skill, List<LivingEntity> targets, int from) {
+    /** Does these steps once, outside of any skill. NPCs use this when someone picks an answer. */
+    public static void run(Mob mob, LivingEntity target, List<Skill.Step> steps) {
+        if (steps.isEmpty()) return;
+        SkillContext context = new SkillContext(mob, null, target, 0);
+        later(0, () -> runSteps(context, steps, List.of(target), 0));
+    }
+
+    private static void runSteps(SkillContext context, List<Skill.Step> steps, List<LivingEntity> targets, int from) {
         SkillContext before = running;
         running = context;
         try {
-            for (int i = from; i < skill.steps().size(); i++) {
+            for (int i = from; i < steps.size(); i++) {
                 if (!canAct(context)) return;
-                Skill.Step step = skill.steps().get(i);
+                Skill.Step step = steps.get(i);
                 if (step.action() == null) {
                     if (step.pause() == 0) continue;
                     int next = i + 1;
                     // What's queued now is looked at next tick, so one tick is already covered.
-                    later(step.pause() - 1, () -> runSteps(context, skill, targets, next));
+                    later(step.pause() - 1, () -> runSteps(context, steps, targets, next));
                     return;
                 }
                 for (LivingEntity target : step.target() == null ? targets : step.target().find(context)) {
@@ -106,7 +113,7 @@ public final class SkillRunner {
             }
         } catch (RuntimeException e) {
             // One bad skill shouldn't take the whole server down.
-            MobwrightMod.LOGGER.error("A '{}' skill of {} failed", skill.trigger().id(), context.mob(), e);
+            MobwrightMod.LOGGER.error("An action of {} failed", context.mob(), e);
         } finally {
             running = before;
         }

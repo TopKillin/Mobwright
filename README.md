@@ -1,11 +1,11 @@
 # Mobwright (NeoForge 1.21.1)
 
-Make your own mobs in simple text files: stats, gear, skills, drops and Blockbench models.
-No Java needed to add a mob.
+Make your own mobs and NPCs: stats, gear, skills, drops, dialogs, skins and Blockbench models.
+Mobs are simple text files. NPCs can also be changed in the game. No Java needed.
 
-**What works now:** custom mobs, skills, drops, Blockbench models, boss bars, spawners, and mobs that cast spells from
-the MagicSpells mod.
-**Planned:** NPCs with an in-game editor, skins and dialogs; then factions and roles; then quests.
+**What works now:** custom mobs, skills, drops, Blockbench models, boss bars, spawners, mobs that cast spells from
+the MagicSpells mod, and NPCs with an in-game editor, skins and dialogs.
+**Planned:** factions and roles; then quests.
 
 ---
 
@@ -16,7 +16,7 @@ You need Java 21 and IntelliJ, the same as for MagicSpellsNeo.
 1. In IntelliJ choose *File → Open* and pick the `Mobwright` folder. Wait for the progress bar at the bottom.
 2. Open the **Gradle** panel (elephant icon, right side), then *Mobwright → Tasks → mod development*, and
    double-click **runClient**.
-3. Create a Creative world and type `/mobwright spawn ember_brute`.
+3. Create a Creative world and type `/mobwright spawn ember_brute` or `/mobwright npc place old_tom`.
 
 ## 2. Commands
 
@@ -30,6 +30,11 @@ You need cheats on (or to be an admin on a server).
 | `/mobwright spawner place <spawner> [x y z]` | Puts an invisible spawner where you stand, or at a position |
 | `/mobwright spawner remove` | Removes the closest spawner, up to 16 blocks away |
 | `/mobwright spawner list` | Shows all spawners in this world. Click one to fill in a teleport command |
+| `/mobwright npc create <id>` | Makes a new NPC where you stand and opens the editor |
+| `/mobwright npc place <id>` | Puts an NPC where you stand, looking the same way as you |
+| `/mobwright npc edit <id>` | Opens the editor. Shift + right-clicking the NPC in Creative does the same |
+| `/mobwright npc remove` | Removes the closest NPC, up to 6 blocks away. Its file stays |
+| `/mobwright npc list` | Shows all NPCs. Click one to fill in the place command |
 
 ## 3. Where the files are
 
@@ -38,6 +43,8 @@ The first start creates this folder with examples in it:
 ```
 run/config/mobwright/mobs/      ← mob files, ending in .yml
 run/config/mobwright/spawners/  ← spawner files, also .yml
+run/config/mobwright/npcs/      ← NPC files. The in-game editor writes these
+run/config/mobwright/skins/     ← skins for NPCs, 64x64 PNG files
 run/config/mobwright/models/    ← Blockbench models
 ```
 
@@ -46,7 +53,7 @@ In a normal Minecraft install it's `.minecraft/config/mobwright/`. You can make 
 > **Started the mod before spawners existed?** Your `mobs/examples.yml` is still the old one, because the mod never
 > changes files you may have edited. Delete the `mobs` folder to get the new examples.
 
-After changing a **mob or spawner file**, type `/mobwright reload`. After changing a **model**, press **F3+T**.
+After changing a **mob, spawner or NPC file**, type `/mobwright reload`. After changing a **model or skin**, press **F3+T**.
 
 If a mob has a mistake in it, you get a message like this, and the old version of that mob stays in use:
 
@@ -153,6 +160,8 @@ A single action can have its own target, which then counts instead of the skill'
 | Throw up in the air | `launch: 0.6` | `strength` |
 | Potion effect | `effect: poison` | `id`, `seconds` (5), `level` (1), `particles` (true) |
 | Chat message | `message: "&cRun, {player}!"` | `text`. `{mob}` and `{player}` are filled in |
+| Give items | `give: bread` | `item`, `amount` (1). Only for players |
+| Run a command | `command: "give @s bread"` | `run`. `@s` is the target. It has the same rights as a command block |
 | Cast a MagicSpells spell | `cast-spell: fireball` | `spell`, `power` (1). See "Spells" below |
 | Summon mobs | `summon: goblin` | `mob` (yours or a normal one), `amount` (1), `radius` (2), `max-nearby` (10) |
 | Particles | `particles: flame` | `id`, `amount` (20), `spread` (0.5), `speed` (0.02) |
@@ -214,7 +223,70 @@ goblin_camp:
 - The file says what a spawner does. Where spawners stand is saved in each world, so two worlds can use the same files.
 - Give bosses `despawn: false`. Otherwise the game may remove them when nobody is near, and the spawner makes a new one.
 
-## 6. Blockbench models
+## 6. NPCs
+
+Type `/mobwright npc create guard`. A new NPC appears where you stand, and its editor opens. To change it later, be in
+Creative and **Shift + right-click** it. Point at any box to see what it's for.
+
+| Tab | What's there |
+|---|---|
+| **Look** | Name, a second line under it, skin, Blockbench model, size |
+| **Gear** | What it holds and wears |
+| **Behaviour** | Looking at players, walking around, whether it can be hurt |
+| **Dialog** | What it says and what you can answer |
+
+**Save** writes it to the file and changes every copy of that NPC in the world right away. If something is wrong, the
+editor says what, and nothing is saved.
+
+**Skins:** put a 64x64 PNG in `config/mobwright/skins/`, then press **Find new files** in the editor. Or fill in the name
+of a Minecraft player to use their skin.
+
+**Dialogs** are pages. A talk begins at the page called `start`. Every answer goes to another page or ends the talk, and
+can run a command. Without answers there's just a *Goodbye* button. Players can press 1, 2, 3... to answer.
+
+### The same in a file
+
+```yaml
+guard:
+  name: "&cGate guard"
+  title: "&7Open from dawn to dusk"
+  skin: guard
+  equipment: { hand: iron_sword, chest: chainmail_chestplate }
+  wander: 5
+  dialog:
+    start:
+      text: Halt, {player}! What do you want?
+      answers:
+        - text: Something to eat
+          go-to: food
+        - text: Nothing
+    food:
+      text: Fine. Take this and move along.
+      answers:
+        - text: Thanks
+          do:                      # any action from the skills list. It happens to the player
+            - give: { item: bread, amount: 2 }
+```
+
+| Option | Meaning |
+|---|---|
+| `name`, `title` | The name and the second line under it |
+| `skin` | A file in the skins folder, without `.png` |
+| `player-skin` | Or the name of a player |
+| `slim` | `true` for skins with narrow arms (the Alex model) |
+| `model`, `scale`, `equipment` | The same as for mobs |
+| `look-at-players` | Turns its head to you (`true`) |
+| `wander` | How many blocks it walks around its place (0, it stands still) |
+| `can-be-hurt`, `health` | Normally nothing can hurt it (`false`, 20) |
+| `dialog` | Pages, or just one line: `dialog: Nice weather today!` |
+
+- An answer can do more than run a command, like `give` or `cast-spell`, but that can only be written in the file.
+  The editor shows *(see file)* for those and leaves them alone.
+- When you save in the editor, `#` comments **inside** that NPC are lost. The rest of the file stays as it was.
+- To move an NPC, remove it and place it again.
+- Only admins can edit NPCs. An answer's command runs for anyone who clicks it, so think about what it can do.
+
+## 7. Blockbench models
 
 1. In Blockbench, make a **Bedrock Entity** model (or a *GeckoLib Animated Model*, if you have that plugin).
 2. Export these files into `config/mobwright/models/`, all with the same name:
@@ -239,24 +311,24 @@ Good to know:
 
 - **Other programs** work if they can export Bedrock geometry (`.geo.json`). Free-form 3D models, like most Blender
   ones, don't: Minecraft models are made of boxes.
-- **Multiplayer:** every player needs the model files in their own `config/mobwright/models/`. Without them they see the
-  base mob.
+- **Multiplayer:** every player needs the model and skin files in their own `config/mobwright/` folder. Without them they
+  see the base mob, or a normal skin.
 - Held items and armor don't show on a custom model yet.
 - The ender dragon can't have a custom model.
 
-## 7. Sharing the mod
+## 8. Sharing the mod
 
 `gradlew.bat build` makes `build/libs/mobwright-0.1.0.jar`. Players need that file **and**
 [GeckoLib](https://modrinth.com/mod/geckolib) for NeoForge 1.21.1, version 4.8 or newer.
 
 There's no license yet, which means "all rights reserved". Pick one before you publish the code.
 
-## 8. For when you look at the code
+## 9. For when you look at the code
 
 Start with `MobwrightMod.java`: the comment at the top says what each folder is for.
 To add a new skill action, look at the top of `skill/Actions.java`. It's one line in a list plus one small method.
 
-- `gradlew.bat test` runs the automated tests. They start a small Minecraft server in memory and spawn mobs in it.
+- `gradlew.bat test` runs the automated tests. They start a small Minecraft server in memory and try out mobs and NPCs in it.
 - `gradlew.bat runVisualCheck` starts the real game, plays through the example mobs by itself and saves pictures in
   `run/visual-check/screenshots`. If the MagicSpellsNeo project is next to this one and has been built, it also tries
-  some spells.
+  some spells. Add `-Ponly=npcs` to check only the NPCs.

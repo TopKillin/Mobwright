@@ -196,12 +196,15 @@ class MobBehaviourTest {
         long[] strengthAt = new long[1];
         while (strengthAt[0] == 0 && System.currentTimeMillis() < deadline) {
             game.run(level -> {
-                if (mob.hasEffect(MobEffects.DAMAGE_BOOST)) strengthAt[0] = level.getGameTime();
+                // It lasts 100 ticks, so what's left tells exactly when it began, however late we look.
+                if (mob.hasEffect(MobEffects.DAMAGE_BOOST)) {
+                    strengthAt[0] = level.getGameTime() - (100 - mob.getEffect(MobEffects.DAMAGE_BOOST).getDuration());
+                }
                 else if (level.getGameTime() > spawnedAt[0] + 2) assertTrue(mob.hasEffect(MobEffects.MOVEMENT_SPEED));
             });
         }
         long waited = strengthAt[0] - spawnedAt[0];
-        assertTrue(waited >= 40 && waited <= 45, "waited " + waited + " ticks instead of 40");
+        assertTrue(waited >= 39 && waited <= 42, "waited " + waited + " ticks instead of 40");
     }
 
     @Test

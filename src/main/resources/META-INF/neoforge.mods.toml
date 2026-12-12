@@ -7,7 +7,7 @@ modId = "${mod_id}"
 version = "${mod_version}"
 displayName = "${mod_name}"
 description = '''
-Build your own mobs in simple text files: stats, gear, skills, drops and Blockbench models.
+Build your own mobs and NPCs: stats, gear, skills, drops, dialogs, skins and Blockbench models.
 '''
 
 [[dependencies.${mod_id}]]

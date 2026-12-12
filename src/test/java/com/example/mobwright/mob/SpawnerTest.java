@@ -84,7 +84,7 @@ class SpawnerTest {
         long deadline = System.currentTimeMillis() + 20_000;
         while (backAt[0] == 0 && System.currentTimeMillis() < deadline) {
             game.run(level -> {
-                if (!cows(level).isEmpty()) backAt[0] = level.getGameTime();
+                if (!cows(level).isEmpty()) backAt[0] = level.getGameTime() - cows(level).getFirst().tickCount;
             });
         }
         long waited = backAt[0] - killedAt;

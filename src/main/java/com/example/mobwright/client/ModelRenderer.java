@@ -6,6 +6,7 @@ import com.google.common.collect.MapMaker;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
@@ -56,6 +57,12 @@ final class ModelRenderer extends GeoReplacedEntityRenderer<LivingEntity, ModelA
     @Override
     public ResourceLocation getTextureLocation(LivingEntity mob) {
         return getGeoModel().getTextureResource(animatableOf(mob), this);
+    }
+
+    /** NPCs can have a second line under their name. */
+    @Override
+    protected void renderNameTag(LivingEntity mob, Component name, PoseStack pose, MultiBufferSource buffers, int light, float partialTick) {
+        NpcRenderer.twoLines(mob, pose, name, line -> super.renderNameTag(mob, line, pose, buffers, light, partialTick));
     }
 
     /** With its own death animation, the model shouldn't also tip over sideways. */

@@ -1,0 +1,34 @@
+# An NPC. Type /mobwright npc place old_tom to put him where you stand, then right-click him.
+# To change him in the game: be in Creative and Shift + right-click him.
+# The editor writes to this file. It keeps comments like this one, but not the ones inside an NPC.
+
+old_tom:
+  name: "&6Old Tom"
+  title: "&7Fisherman"
+  skin: old_tom               # config/mobwright/skins/old_tom.png
+  equipment: { hand: fishing_rod }
+  dialog:
+    start:                    # a talk begins here
+      text: |
+        Ahoy, {player}!
+        Haven't seen a new face around here since the great squid winter.
+      answers:
+        - text: Who are you?
+          go-to: about
+        - text: Any advice for a traveller?
+          go-to: advice
+        - text: Goodbye       # no go-to: the talk ends
+    about:
+      text: Name's Tom. Sixty years on the water, and I still can't swim.
+      answers:
+        - text: That sounds dangerous
+          go-to: advice
+        - text: Let me ask you something else
+          go-to: start
+    advice:
+      text: Never go out on an empty stomach. Here, I caught this one myself.
+      answers:
+        - text: Thank you!
+          do:                 # the same actions as in a mob's skills. They happen to the player
+            - give: { item: cooked_cod, amount: 3 }
+            - sound: entity.villager.yes

@@ -64,6 +64,8 @@ neoForge {
             gameDirectory = project.file('run/visual-check')
             sourceSet = sourceSets.visualCheck
             loadedMods = [project.neoForge.mods.visual_check]
+            // "gradlew runVisualCheck -Ponly=npcs" skips the mobs and spells.
+            systemProperty 'visualCheck.only', project.findProperty('only') ?: ''
         }
         client { loadedMods = [project.neoForge.mods."${mod_id}"] }
         server { loadedMods = [project.neoForge.mods."${mod_id}"] }

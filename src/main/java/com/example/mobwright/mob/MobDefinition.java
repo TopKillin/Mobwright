@@ -89,9 +89,7 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
 
         String name = node.text("name", null);
         String model = node.text("model", null);
-        if (model != null && !model.matches("[a-z0-9_.-]+")) {
-            node.get("model").error("model names can only use small letters, numbers, _ and -, like the file name without .geo.json");
-        }
+        if (model != null) checkModelName(node.get("model"), model);
 
         Map<Holder<Attribute>, Double> attributes = new LinkedHashMap<>();
         for (Map.Entry<String, Holder<Attribute>> stat : STATS.entrySet()) {
@@ -107,18 +105,7 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
             if (!more.isMap()) more.error("attributes are written like { generic.jump_strength: 0.8 }");
         }
 
-        Map<EquipmentSlot, ItemStack> equipment = null;
-        ConfigNode gear = node.get("equipment");
-        if (gear != null) {
-            equipment = new EnumMap<>(EquipmentSlot.class);
-            if (!gear.isMap()) gear.error("equipment is written like { hand: iron_axe, head: iron_helmet }");
-            for (Map.Entry<String, EquipmentSlot> slot : SLOTS.entrySet()) {
-                ConfigNode item = gear.get(slot.getKey());
-                ItemStack stack = item == null ? null : lookup.item(item);
-                if (stack != null) equipment.put(slot.getValue(), stack);
-            }
-            gear.finish();
-        }
+        Map<EquipmentSlot, ItemStack> equipment = readEquipment(node, lookup);
 
         List<Skill> skills = new ArrayList<>();
         for (ConfigNode item : node.items("skills")) {
@@ -153,6 +140,27 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
                 node.has("xp") ? node.range("xp", 0, 0, 100000) : null, BossBar.parse(node));
         node.finish();
         return base == null ? null : definition;
+    }
+
+    public static void checkModelName(ConfigNode node, String model) {
+        if (model.matches("[a-z0-9_.-]+")) return;
+        node.error("model names can only use small letters, numbers, _ and -, like the file name without .geo.json");
+    }
+
+    /** Reads {@code equipment: { hand: iron_axe }}. Null if it isn't there. */
+    @Nullable
+    public static Map<EquipmentSlot, ItemStack> readEquipment(ConfigNode node, GameLookup lookup) {
+        ConfigNode gear = node.get("equipment");
+        if (gear == null) return null;
+        Map<EquipmentSlot, ItemStack> equipment = new EnumMap<>(EquipmentSlot.class);
+        if (!gear.isMap()) gear.error("equipment is written like { hand: iron_axe, head: iron_helmet }");
+        for (Map.Entry<String, EquipmentSlot> slot : SLOTS.entrySet()) {
+            ConfigNode item = gear.get(slot.getKey());
+            ItemStack stack = item == null ? null : lookup.item(item);
+            if (stack != null) equipment.put(slot.getValue(), stack);
+        }
+        gear.finish();
+        return equipment;
     }
 
     @Nullable

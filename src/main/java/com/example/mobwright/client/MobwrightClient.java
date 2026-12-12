@@ -2,9 +2,13 @@ package com.example.mobwright.client;
 
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModAttachments;
+import com.example.mobwright.ModEntities;
+import com.example.mobwright.network.DialogPayloads;
+import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.network.PlayAnimationPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.api.distmarker.Dist;
@@ -22,7 +26,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The player's side of the mod: shows custom mobs with their Blockbench model.
+ * The player's side of the mod: shows Blockbench models and NPCs, and opens their screens.
  *
  * The mob itself stays a normal zombie, wolf or whatever its base is, so it keeps that mob's behaviour.
  * Only at the moment it would be drawn do we step in and draw the model instead.
@@ -37,7 +41,33 @@ public final class MobwrightClient {
         modEventBus.addListener(this::addModelFolder);
         modEventBus.addListener(this::onRenderersReady);
         NeoForge.EVENT_BUS.addListener(this::onRender);
-        MobwrightMod.animationHandler = this::playAnimation;
+        modEventBus.addListener(MobwrightClient::addRenderers);
+        MobwrightMod.clientHandler = this::receive;
+    }
+
+    private static void addRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(ModEntities.NPC.get(), NpcRenderer::new);
+    }
+
+    private void receive(CustomPacketPayload payload) {
+        Minecraft minecraft = Minecraft.getInstance();
+        switch (payload) {
+            case PlayAnimationPayload animation -> playAnimation(animation);
+            case DialogPayloads.Show page -> {
+                if (minecraft.screen instanceof DialogScreen screen) screen.show(page);
+                else minecraft.setScreen(new DialogScreen(page));
+            }
+            case DialogPayloads.Close close -> {
+                if (minecraft.screen instanceof DialogScreen screen && screen.isShowing(close.number())) minecraft.setScreen(null);
+            }
+            case EditorPayloads.Open open -> {
+                if (minecraft.level != null) minecraft.setScreen(new NpcEditorScreen(open, minecraft.level));
+            }
+            case EditorPayloads.SaveResult result -> {
+                if (minecraft.screen instanceof NpcEditorScreen screen) screen.onResult(result);
+            }
+            default -> MobwrightMod.LOGGER.warn("Unexpected message {}", payload.type());
+        }
     }
 
     private void addModelFolder(AddPackFindersEvent event) {

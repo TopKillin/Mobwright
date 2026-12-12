@@ -1,0 +1,61 @@
+package com.example.mobwright.npc;
+
+import com.example.mobwright.config.ConfigNode;
+import com.example.mobwright.config.GameLookup;
+import com.example.mobwright.config.TextColors;
+import com.example.mobwright.mob.MobDefinition;
+import com.example.mobwright.model.SkinFiles;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+
+import javax.annotation.Nullable;
+import java.util.Map;
+
+/**
+ * One NPC from config/mobwright/npcs. The same NPC can stand in several places.
+ *
+ * @param title         a second line under the name, like "Fisherman"
+ * @param skin          a file in config/mobwright/skins, or empty
+ * @param playerSkin    the name of a player whose skin it wears, or empty
+ * @param slim          true for the narrow arms of the "Alex" model
+ * @param model         a Blockbench model instead of a skin
+ * @param lookAtPlayers turns its head to whoever is near
+ * @param wander        how many blocks it strolls away from its place. 0 stands still
+ * @param canBeHurt     false: only commands can remove it
+ */
+public record NpcDefinition(String id, String file, Component name, @Nullable Component title,
+                            String skin, String playerSkin, boolean slim, @Nullable String model, double scale,
+                            Map<EquipmentSlot, ItemStack> equipment, boolean lookAtPlayers, int wander,
+                            boolean canBeHurt, double health, @Nullable Dialog dialog) {
+
+    /** Reads one NPC. Problems are noted on the node, and then the result must not be used. */
+    @Nullable
+    public static NpcDefinition parse(String id, ConfigNode node, GameLookup lookup, SkinFiles skins) {
+        if (!node.isMap()) {
+            node.error("an NPC needs options under it, like 'name: Tom'");
+            return null;
+        }
+        String title = node.text("title", null);
+        String skin = node.text("skin", "");
+        String playerSkin = node.text("player-skin", "");
+        String model = node.text("model", null);
+        if (model != null) MobDefinition.checkModelName(node.get("model"), model);
+        if (!skin.isEmpty() && !skins.has(skin)) {
+            node.get("skin").warn("there is no " + skin + ".png in config/mobwright/skins, so it gets a normal skin");
+        } else if (!skin.isEmpty() && !skins.isSquare(skin)) {
+            node.get("skin").warn("this skin isn't square. Old 64x32 skins don't work, it should be 64x64");
+        }
+        if (!playerSkin.matches("[A-Za-z0-9_]{0,16}")) node.get("player-skin").error("'" + playerSkin + "' isn't a player name");
+
+        Map<EquipmentSlot, ItemStack> equipment = MobDefinition.readEquipment(node, lookup);
+        NpcDefinition npc = new NpcDefinition(id, node.file(), TextColors.parse(node.text("name", id)),
+                title == null ? null : TextColors.parse(title), skin, playerSkin, node.bool("slim", false), model,
+                node.number("scale", 1, 0.1, 10), equipment == null ? Map.of() : equipment,
+                node.bool("look-at-players", true), node.integer("wander", 0, 0, 64),
+                node.bool("can-be-hurt", false), node.number("health", 20, 1, 1024),
+                Dialog.parse(node.get("dialog"), lookup));
+        node.finish();
+        return npc;
+    }
+}

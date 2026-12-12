@@ -2,6 +2,8 @@ package com.example.mobwright.mob;
 
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModAttachments;
+import com.example.mobwright.npc.NpcDefinition;
+import com.example.mobwright.npc.NpcEntity;
 import com.example.mobwright.skill.SkillRunner;
 import com.example.mobwright.skill.Trigger;
 import com.example.mobwright.spawner.SpawnerDefinition;
@@ -35,28 +37,37 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
 
-/** The loaded mobs, and everything needed to create and recognise them in the world. */
+/** The loaded mobs, spawners and NPCs, and everything needed to create and recognise them in the world. */
 public final class Mobs {
     private static MobLoader.Result lastLoad = MobLoader.Result.EMPTY;
+    private static Path folder = MobwrightMod.folder();
 
     public static Map<String, MobDefinition> definitions() { return lastLoad.mobs(); }
 
     public static Map<String, SpawnerDefinition> spawners() { return lastLoad.spawners(); }
 
+    public static Map<String, NpcDefinition> npcs() { return lastLoad.npcs(); }
+
+    /** Where the files in use came from. This is config/mobwright, except in tests. */
+    public static Path folder() { return folder; }
+
     public static MobLoader.Result lastLoad() { return lastLoad; }
 
     /** Reads the files again and updates the mobs that are already in the world. */
     public static MobLoader.Result reload(MinecraftServer server) {
-        return reload(server, MobwrightMod.folder());
+        return reload(server, folder);
     }
 
-    static MobLoader.Result reload(MinecraftServer server, Path folder) {
+    static MobLoader.Result reload(MinecraftServer server, Path from) {
+        folder = from;
         lastLoad = MobLoader.load(folder, server.registryAccess(), lastLoad);
         BossBars.clear();
-        MobwrightMod.LOGGER.info("Loaded {} mobs and {} spawners", lastLoad.mobs().size(), lastLoad.spawners().size());
+        MobwrightMod.LOGGER.info("Loaded {} mobs, {} spawners and {} NPCs", lastLoad.mobs().size(), lastLoad.spawners().size(),
+                lastLoad.npcs().size());
         lastLoad.problems().forEach(problem -> MobwrightMod.LOGGER.warn("{}", problem));
         for (ServerLevel level : server.getAllLevels()) {
             for (Entity entity : level.getAllEntities()) {
+                if (entity instanceof NpcEntity npc) npc.refresh();
                 MobData data = entity instanceof Mob mob ? dataOf(mob) : null;
                 if (data == null) continue;
                 data.forgetCooldowns();

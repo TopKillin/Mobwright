@@ -7,6 +7,7 @@ import com.example.mobwright.config.TextColors;
 import com.example.mobwright.link.MagicSpellsLink;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.network.PlayAnimationPayload;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -16,8 +17,10 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
@@ -52,6 +55,8 @@ public final class Actions {
         TYPES.put("launch", new Type("strength", true, Actions::launch));
         TYPES.put("effect", new Type("id", true, Actions::effect));
         TYPES.put("message", new Type("text", true, Actions::message));
+        TYPES.put("give", new Type("item", true, Actions::give));
+        TYPES.put("command", new Type("run", true, Actions::command));
         TYPES.put("cast-spell", new Type("spell", true, Actions::castSpell));
         TYPES.put("summon", new Type("mob", false, Actions::summon));
         TYPES.put("particles", new Type("id", false, Actions::particles));
@@ -63,7 +68,7 @@ public final class Actions {
 
     /** Reads one line under {@code do:}. */
     @Nullable
-    static Skill.Step parseStep(ConfigNode node, GameLookup lookup, boolean skillHasTarget) {
+    public static Skill.Step parseStep(ConfigNode node, GameLookup lookup, boolean skillHasTarget) {
         List<String> names = new ArrayList<>(TYPES.keySet());
         names.add("wait");
 
@@ -168,6 +173,30 @@ public final class Actions {
                         .replace("{player}", player.getGameProfile().getName())
                         .replace("{mob}", context.mob().getDisplayName().getString())));
             }
+        };
+    }
+
+    @Nullable
+    private static Action give(ConfigNode options, GameLookup lookup) {
+        ItemStack item = options.requiredText("item") == null ? null : lookup.item(options.get("item"));
+        int amount = options.integer("amount", 1, 1, 6400);
+        return item == null ? null : (context, target) -> {
+            if (!(target instanceof Player player)) return;
+            for (int left = amount; left > 0; left -= item.getMaxStackSize()) {
+                // Lands at the player's feet if there's no room.
+                ItemHandlerHelper.giveItemToPlayer(player, item.copyWithCount(Math.min(left, item.getMaxStackSize())));
+            }
+        };
+    }
+
+    /** Runs a command as the target (so @s is them), but with the rights of a command block. */
+    @Nullable
+    private static Action command(ConfigNode options, GameLookup lookup) {
+        String command = options.requiredText("run");
+        return command == null ? null : (context, target) -> {
+            CommandSourceStack source = target.createCommandSourceStack().withPermission(2).withSuppressedOutput();
+            context.level().getServer().getCommands().performPrefixedCommand(source, command
+                    .replace("{player}", target.getScoreboardName()));
         };
     }
 
