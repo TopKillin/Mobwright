@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.TreeMap;
 
 /** /mobwright spawn, list and reload. The rest is in {@link ItemCommand}, {@link SpawnerCommand},
- * {@link SpawningCommand}, {@link NpcCommand} and {@link FactionCommand}. */
+ * {@link SpawningCommand}, {@link NpcCommand}, {@link TaskCommand} and {@link FactionCommand}. */
 @EventBusSubscriber(modid = MobwrightMod.MODID)
 public final class MobwrightCommand {
     private static final int MAX_PROBLEMS_SHOWN = 10;
@@ -57,6 +57,8 @@ public final class MobwrightCommand {
                 .then(SpawnerCommand.build())
                 .then(SpawningCommand.build())
                 .then(NpcCommand.build())
+                .then(TaskCommand.build(event.getBuildContext()))
+                .then(TaskCommand.buildBuilding())
                 .then(Commands.literal("list").executes(MobwrightCommand::list))
                 .then(Commands.literal("reload").executes(MobwrightCommand::reload));
         for (CommandNode<CommandSourceStack> node : admin.getArguments()) {

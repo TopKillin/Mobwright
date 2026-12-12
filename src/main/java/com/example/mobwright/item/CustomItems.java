@@ -44,6 +44,8 @@ public final class CustomItems {
         return tag == null ? null : tag.id();
     }
 
+    public static boolean isCustom(ItemStack stack) { return idOf(stack) != null; }
+
     /** Null if it's a normal item, or one whose entry was deleted from the files. */
     @Nullable
     public static ItemDefinition definitionOf(ItemStack stack) {

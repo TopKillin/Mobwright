@@ -15,6 +15,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.dimension.LevelStem;
 
 import javax.annotation.Nullable;
@@ -36,11 +38,16 @@ public final class GameLookup {
     private final List<Reference> factionReferences = new ArrayList<>();
     private final List<Reference> dropReferences = new ArrayList<>();
     private final Map<String, ItemStack> customItems;
+    private final List<String> buildings;
 
-    /** @param customItems the items from config/mobwright/items. They can be used everywhere a normal item can */
-    public GameLookup(HolderLookup.Provider registries, Map<String, ItemStack> customItems) {
+    /**
+     * @param customItems the items from config/mobwright/items. They can be used everywhere a normal item can
+     * @param buildings   the names of the files in config/mobwright/buildings
+     */
+    public GameLookup(HolderLookup.Provider registries, Map<String, ItemStack> customItems, List<String> buildings) {
         this.registries = registries;
         this.customItems = customItems;
+        this.buildings = buildings;
     }
 
     public List<Reference> mobReferences() { return mobReferences; }
@@ -95,28 +102,46 @@ public final class GameLookup {
         return null;
     }
 
+    /** Reads the {@code building} option. It may be made later, so if it isn't there yet that's only a warning. */
+    @Nullable
+    public String building(ConfigNode options) {
+        String name = options.requiredText("building");
+        if (name != null && !buildings.contains(name)) {
+            options.get("building").warn("there is no building called '" + name + "' in config/mobwright/buildings yet." + Suggest.closest(name, buildings));
+        }
+        return name;
+    }
+
     /** Reads one or more biomes: {@code plains}, or {@code "#is_forest"} for a whole group of them. */
-    public Predicate<Holder<Biome>> biomes(ConfigNode options, String key) {
-        List<Predicate<Holder<Biome>>> wanted = new ArrayList<>();
+    public Predicate<Holder<Biome>> biomes(ConfigNode options, String key) { return several(options, key, Registries.BIOME, "biome"); }
+
+    /** Reads one or more blocks: {@code stone}, or {@code "#logs"} for a whole group of them. */
+    public Predicate<BlockState> blocks(ConfigNode options, String key) {
+        Predicate<Holder<Block>> wanted = several(options, key, Registries.BLOCK, "block");
+        return state -> wanted.test(state.getBlockHolder());
+    }
+
+    private <T> Predicate<Holder<T>> several(ConfigNode options, String key, ResourceKey<Registry<T>> registry, String kind) {
+        List<Predicate<Holder<T>>> wanted = new ArrayList<>();
         for (ConfigNode node : options.items(key)) {
             String text = node.asText();
             if (text == null) continue;
             if (!text.startsWith("#")) {
-                Holder<Biome> biome = findIn(node, text, Registries.BIOME, "biome");
-                if (biome != null) biome.unwrapKey().ifPresent(found -> wanted.add(each -> each.is(found)));
+                Holder<T> one = findIn(node, text, registry, kind);
+                if (one != null) one.unwrapKey().ifPresent(found -> wanted.add(each -> each.is(found)));
                 continue;
             }
             ResourceLocation id = ResourceLocation.tryParse(text.substring(1));
-            TagKey<Biome> tag = id == null ? null : TagKey.create(Registries.BIOME, id);
-            HolderLookup.RegistryLookup<Biome> all = registries.lookupOrThrow(Registries.BIOME);
+            TagKey<T> tag = id == null ? null : TagKey.create(registry, id);
+            HolderLookup.RegistryLookup<T> all = registries.lookupOrThrow(registry);
             if (tag != null && all.get(tag).isPresent()) {
                 wanted.add(each -> each.is(tag));
             } else {
-                node.error("there is no group of biomes called '" + text + "'." + Suggest.closest(text,
+                node.error("there is no group of " + kind + "s called '" + text + "'." + Suggest.closest(text,
                         names(all.listTagIds().map(TagKey::location), text).stream().map(name -> "#" + name).toList()));
             }
         }
-        return biome -> wanted.stream().anyMatch(each -> each.test(biome));
+        return thing -> wanted.stream().anyMatch(each -> each.test(thing));
     }
 
     /** The full id of a world, like "minecraft:the_nether". */

@@ -190,6 +190,32 @@ public final class NpcDraft {
 
     public void setRoleText(String key, String value) { put(roleOptions(), key, value); }
 
+    /** True if a worker has this job, with or without options. */
+    public boolean hasJob(String job) {
+        return jobs().stream().anyMatch(each -> each.equals(job) || each instanceof Map<?, ?> map && map.containsKey(job));
+    }
+
+    /** New ones go to the end, so they are less important. */
+    public void setJob(String job, boolean wanted) {
+        List<Object> jobs = jobs();
+        jobs.removeIf(each -> {
+            if (each instanceof Map<?, ?> map) map.remove(job);
+            return each.equals(job) || each instanceof Map<?, ?> map && map.isEmpty();
+        });
+        if (wanted) jobs.add(job);
+        if (jobs.isEmpty()) roleOptions().remove("jobs");
+        else roleOptions().put("jobs", jobs);
+    }
+
+    private List<Object> jobs() {
+        List<Object> jobs = new ArrayList<>();
+        for (Object each : listOf(roleOptions().get("jobs"))) {
+            if (each instanceof String text) jobs.addAll(List.of(text.split(" *, *")));
+            else jobs.add(each);
+        }
+        return jobs;
+    }
+
     /** A trader's trades, as they are in the file. To change one, use the methods below. */
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> trades() {

@@ -31,6 +31,7 @@ import java.util.function.Consumer;
  *  - item/     custom items, and running their skills
  *  - drop/     drop tables, and who gets what from them
  *  - npc/      NPCs: what they are, talking to them, and saving changes from the editor
+ *  - work/     what workers do: their jobs, the task board, and buildings
  *  - skill/    WHEN (Trigger), IF (Condition), WHO (Targeter), DO (Actions), and SkillRunner that runs it all
  *  - faction/  groups that like or hate each other, and the reputation of players
  *  - spawner/  kinds of spawners, where they stand in the world, and making them work
@@ -92,7 +93,8 @@ public class MobwrightMod {
         copyAll(folder.resolve("spawners"), "spawners/examples.yml");
         copyAll(folder.resolve("skills"), "skills/examples.yml");
         copyAll(folder.resolve("factions"), "factions/examples.yml");
-        copyAll(folder.resolve("npcs"), "npcs/old_tom.yml", "npcs/village.yml");
+        copyAll(folder.resolve("npcs"), "npcs/old_tom.yml", "npcs/village.yml", "npcs/workers.yml");
+        copyAll(folder.resolve("buildings"), "buildings/cottage.nbt");
         copyAll(folder.resolve("skins"), "skins/old_tom.png");
         copyAll(folder.resolve("models"), "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png");
     }

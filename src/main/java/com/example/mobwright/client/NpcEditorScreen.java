@@ -8,6 +8,8 @@ import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.npc.Dialog;
 import com.example.mobwright.npc.NpcDraft;
 import com.example.mobwright.npc.NpcEntity;
+import com.example.mobwright.npc.Role;
+import com.example.mobwright.work.Job;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
@@ -160,9 +162,17 @@ final class NpcEditorScreen extends Screen {
         textRow(3, "Health", "health", "20", "Normally 20, like a player");
     }
 
+    private static final Map<String, String> JOB_HINTS = Map.of(
+            "farmer", "Harvests and plants fields",
+            "lumberjack", "Cuts down trees and plants new ones",
+            "miner", "Mines ores it can see, and digs for tasks",
+            "gatherer", "Picks up things from the ground",
+            "hauler", "Brings things from chest to chest",
+            "builder", "Makes buildings for tasks");
+
     private void initRole() {
         choiceRow(0, "Faction", "faction", "None", factions, "Whose side it's on. Factions are files in config/mobwright/factions");
-        choice(1, "Role", draft.role(), "None", List.of("trader", "guard", "follower"), "Its job", value -> {
+        choice(1, "Role", draft.role(), "None", Role.TYPES, "Its job", value -> {
             draft.setRole(value);
             firstTrade = 0;
             rebuildWidgets();
@@ -181,6 +191,22 @@ final class NpcEditorScreen extends Screen {
                 roleRow(5, "Damage", "damage", "3", "Per hit or arrow. A sword adds its own damage");
             }
             case "trader" -> initTrades();
+            case "worker" -> {
+                labels.add(new Label("Jobs", formX(), TOP + 2 * ROW + 6));
+                int w = (formWidth() - LABEL_WIDTH) / 3;
+                for (int i = 0; i < Job.TYPES.size(); i++) {
+                    String job = Job.TYPES.get(i);
+                    addRenderableWidget(CycleButton.booleanBuilder(Component.literal(job).withStyle(ChatFormatting.GREEN),
+                                    Component.literal(job).withStyle(ChatFormatting.DARK_GRAY))
+                            .withInitialValue(draft.hasJob(job)).displayOnlyValue()
+                            .withTooltip(value -> Tooltip.create(Component.literal(JOB_HINTS.get(job) + (value ? ". Click to take this job away" : ""))))
+                            .create(formX() + LABEL_WIDTH + i % 3 * w, TOP + (2 + i / 3) * ROW, w - 2, 20, Component.literal(job),
+                                    (button, value) -> draft.setJob(job, value)));
+                }
+                roleRow(4, "Range", "range", "16", "How many blocks around its place it works. At most 32");
+                roleRow(5, "Chests", "storage", "any", "The name of the chests it uses. Name a chest in an anvil before you place it");
+                choice(6, "Time", draft.roleText("time"), "always", List.of("day", "night"), "When it works", value -> draft.setRoleText("time", value));
+            }
             default -> {}
         }
     }

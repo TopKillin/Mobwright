@@ -62,6 +62,8 @@ public final class Conversations {
             show(player, npc, definition.dialog(), definition.dialog().start(), jobChoices);
         } else if (definition.role() instanceof Role.Trader trader) {
             Shop.open(player, npc, trader);
+        } else if (definition.role() instanceof Role.Worker) {
+            show(player, npc, npc.worker().status(), List.of(new Choice("Goodbye", () -> {})));
         } else if (!jobChoices.isEmpty()) {
             List<Choice> choices = new ArrayList<>(jobChoices);
             choices.add(new Choice("Goodbye", () -> {}));
@@ -72,6 +74,9 @@ public final class Conversations {
     /** What the NPC's job adds to its first page. */
     private static List<Choice> jobChoices(ServerPlayer player, NpcEntity npc, @Nullable Role role) {
         if (role instanceof Role.Trader trader) return List.of(new Choice(trader.answer(), () -> Shop.open(player, npc, trader)));
+        if (role instanceof Role.Worker worker) {
+            return List.of(new Choice(worker.answer(), () -> show(player, npc, npc.worker().status(), List.of(new Choice("Goodbye", () -> {})))));
+        }
         if (!(role instanceof Role.Follower follower)) return List.of();
         if (npc.boss() == player) {
             return List.of(new Choice(npc.isWaiting() ? "Let's go on" : "Wait here", () -> npc.setWaiting(!npc.isWaiting())),

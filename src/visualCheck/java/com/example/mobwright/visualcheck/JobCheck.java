@@ -82,6 +82,7 @@ final class JobCheck {
                 new Step(5, () -> npcs.press("guard")),
                 new Step(5, () -> check.shot("36-role-follower")),
                 new Step(5, () -> npcs.press("follower")),
+                new Step(5, () -> npcs.press("worker")),
                 new Step(5, () -> npcs.press("None")),
                 new Step(5, () -> npcs.press("Close")),
                 new Step(5, () -> NpcCheck.expect(minecraft.screen == null, "going through all roles changes nothing")),

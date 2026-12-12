@@ -5,8 +5,11 @@ import com.example.mobwright.ModEntities;
 import com.example.mobwright.faction.Factions;
 import com.example.mobwright.item.CustomItems;
 import com.example.mobwright.mob.Mobs;
+import com.example.mobwright.work.WorkGoal;
+import com.example.mobwright.work.Worker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -75,6 +78,9 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     private long hiredUntil;
     private boolean waiting;
 
+    /** What it carries, even if it isn't a worker at the moment. Made in registerGoals, which runs before our own fields are set. */
+    private Worker worker;
+
     public NpcEntity(EntityType<? extends NpcEntity> type, Level level) {
         super(type, level);
         for (EquipmentSlot slot : EquipmentSlot.values()) setDropChance(slot, 0);
@@ -105,6 +111,8 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         entityData.set(SLIM, slim);
     }
 
+    public Worker worker() { return worker; }
+
     // ------------------------------------------------------------------ which NPC it is
 
     public String npcId() { return npcId; }
@@ -114,13 +122,13 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     public NpcDefinition definition() { return Mobs.npcs().get(npcId); }
 
     @Nullable
-    Role role() {
+    public Role role() {
         NpcDefinition npc = definition();
         return npc == null ? null : npc.role();
     }
 
     @Nullable
-    BlockPos home() { return home; }
+    public BlockPos home() { return home; }
 
     /** Puts a new one in the world. Returns null if the game refused. */
     @Nullable
@@ -186,6 +194,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
             tag.put("Sold", counts);
             tag.putLong("RestockAt", restockAt);
         }
+        if (!worker.bags().isEmpty()) tag.put("Bags", worker.save(registryAccess()));
         if (bossId != null) {
             tag.putUUID("Boss", bossId);
             tag.putLong("HiredUntil", hiredUntil);
@@ -206,6 +215,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         bossId = tag.hasUUID("Boss") ? tag.getUUID("Boss") : null;
         hiredUntil = tag.getLong("HiredUntil");
         waiting = tag.getBoolean("Waiting");
+        worker.load(tag.getList("Bags", Tag.TAG_COMPOUND), registryAccess());
     }
 
     // ------------------------------------------------------------------ talking
@@ -280,7 +290,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         setTarget(null);
     }
 
-    void appearAt(Vec3 spot) {
+    public void appearAt(Vec3 spot) {
         getNavigation().stop();
         moveTo(spot.x, spot.y, spot.z, getYRot(), getXRot());
     }
@@ -329,14 +339,16 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
 
     @Override
     protected void registerGoals() {
+        worker = new Worker(this);
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(1, new JobGoals.Sword(this));
         goalSelector.addGoal(1, new JobGoals.Bow(this));
         goalSelector.addGoal(2, new TalkGoal());
         goalSelector.addGoal(3, new JobGoals.FollowBoss(this));
-        goalSelector.addGoal(3, new JobGoals.GoHome(this));
+        goalSelector.addGoal(3, new WorkGoal(this, worker));
+        goalSelector.addGoal(4, new JobGoals.GoHome(this));
         JobGoals.addTo(this);
-        goalSelector.addGoal(4, new RandomStrollGoal(this, 0.8) {
+        goalSelector.addGoal(5, new RandomStrollGoal(this, 0.8) {
             @Override
             public boolean canUse() { return wanderRange() > 0 && !isHired() && super.canUse(); }
 
@@ -347,14 +359,14 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
                 return spot != null && home != null && home.closerToCenterThan(spot, wanderRange()) ? spot : null;
             }
         });
-        goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8, 1) {
+        goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8, 1) {
             @Override
             public boolean canUse() {
                 NpcDefinition npc = definition();
                 return npc != null && npc.lookAtPlayers() && super.canUse();
             }
         });
-        goalSelector.addGoal(6, new FaceHomeGoal());
+        goalSelector.addGoal(7, new FaceHomeGoal());
     }
 
     /** Stands still and looks at whoever it's talking to or trading with. */
@@ -423,6 +435,14 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         if (level().isClientSide) return;
         if (!canBeHurt()) clearFire();
         if (isHired() && hiredUntil > 0 && level().getGameTime() >= hiredUntil) dismiss();
+        if (definition() != null && !(role() instanceof Role.Worker)) worker.dropEverything(); // it got another job
+    }
+
+    /** What it carries isn't lost when it dies or someone takes it away. */
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide && reason.shouldDestroy()) worker.dropEverything();
+        super.remove(reason);
     }
 
     /** Nobody wastes time on attacking one that can't be hurt. */

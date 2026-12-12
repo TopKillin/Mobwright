@@ -65,6 +65,7 @@ public final class VisualCheck {
         if (only.isEmpty() || only.equals("npcs")) tick = npcs.addSteps(tick);
         if (only.isEmpty() || only.equals("jobs")) tick = new JobCheck(this, npcs, minecraft).addSteps(tick);
         if (only.isEmpty() || only.equals("items")) tick = new ItemCheck(this, minecraft).addSteps(tick);
+        if (only.isEmpty() || only.equals("work")) tick = new WorkCheck(this, npcs, minecraft).addSteps(tick);
         at(tick + 5, minecraft::stop);
     }
 

@@ -12,6 +12,7 @@ import com.example.mobwright.skill.SkillRunner;
 import com.example.mobwright.skill.Trigger;
 import com.example.mobwright.spawner.SpawnerDefinition;
 import com.example.mobwright.spawning.SpawnRule;
+import com.example.mobwright.work.Buildings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -78,6 +79,7 @@ public final class Mobs {
 
     static MobLoader.Result reload(MinecraftServer server, Path from) {
         folder = from;
+        Buildings.forget();
         lastLoad = MobLoader.load(folder, server.registryAccess(), lastLoad);
         BossBars.clear();
         MobwrightMod.LOGGER.info("Loaded {} mobs, {} items, {} spawners and {} NPCs", lastLoad.mobs().size(), lastLoad.items().size(),

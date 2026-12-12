@@ -6,8 +6,9 @@ Mobs and items are simple text files. NPCs can also be changed in the game. No J
 **What works now:** custom mobs with skills, boss phases, projectiles, minions, their own behaviour and threat; shared
 skills; drops, Blockbench models, boss bars and spawners; mobs that appear in the world by themselves; custom items with
 stats and skills; shared drop tables and rewards for everyone who helped; mobs that cast spells from the MagicSpells mod;
-factions and reputation; and NPCs with an in-game editor, skins, dialogs and jobs (trader, guard, follower).
-**Planned:** quests.
+factions and reputation; and NPCs with an in-game editor, skins, dialogs and jobs: traders, guards, followers, and workers
+who farm, cut trees, mine, carry things and build houses.
+**Next:** better models. **Later:** quests, leaders and settlements.
 
 ---
 
@@ -40,6 +41,13 @@ You need cheats on (or to be an admin on a server), except for `/mobwright reput
 | `/mobwright npc edit <id>` | Opens the editor. Shift + right-clicking the NPC in Creative does the same |
 | `/mobwright npc remove` | Removes the closest NPC, up to 6 blocks away. Its file stays |
 | `/mobwright npc list` | Shows all NPCs. Click one to fill in the place command |
+| `/mobwright task build <building> [turn] [materials] [x y z]` | Asks builders to make a building, with you in the middle of it. See "Workers" |
+| `/mobwright task dig <from> <to>` | Asks miners to take away everything between two corners |
+| `/mobwright task bring <item> <amount> <chest>` | Asks haulers to bring something to the chest at this position |
+| `/mobwright task list` | Shows what has to be done, and what's missing for it. Click a task to remove it |
+| `/mobwright task remove <number>` | Takes a task off the list |
+| `/mobwright building save <name> <from> <to>` | Saves everything between two corners as a building |
+| `/mobwright building list` | Shows all buildings |
 | `/mobwright reputation` | Shows what every faction thinks of you. Everyone can use this one |
 | `/mobwright reputation <player>` | The same for someone else |
 | `/mobwright reputation <player> set <faction> <value>` | Changes it. Use `add` instead of `set` to add or take away |
@@ -57,6 +65,7 @@ run/config/mobwright/natural-spawns/  ← where mobs appear by themselves
 run/config/mobwright/factions/  ← factions
 run/config/mobwright/spawners/  ← spawner files, also .yml
 run/config/mobwright/npcs/      ← NPC files. The in-game editor writes these
+run/config/mobwright/buildings/ ← buildings that builders can make
 run/config/mobwright/skins/     ← skins for NPCs, 64x64 PNG files
 run/config/mobwright/models/    ← Blockbench models
 ```
@@ -231,6 +240,7 @@ A single action can have its own target, which then counts instead of the skill'
 | Sound * | `sound: entity.blaze.death` | `id`, `volume` (1), `pitch` (1) |
 | Explosion * | `explode: 2` | `power`, `fire` (false), `break-blocks` (false) |
 | Lightning * | `lightning: true` | `damage` (true) |
+| Ask for a building * | `build: cottage` | `building`, `turn` (0), `materials` (true). See "Tasks and buildings" |
 | Use a shared skill * | `skill: ice_nova` | `id`. See "Shared skills" |
 | Use one of several * | `random-skill: [ice_nova, roar]` | `ids` |
 | Blockbench animation | `animation: slam` | `name` |
@@ -581,7 +591,7 @@ Creative and **Shift + right-click** it. Point at any box to see what it's for.
 | **Look** | Name, a second line under it, skin, Blockbench model, size |
 | **Gear** | What it holds and wears |
 | **Behaviour** | Looking at players, walking around, whether it can be hurt |
-| **Role** | Its faction and its job: trader, guard or follower |
+| **Role** | Its faction and its job: trader, guard, follower or worker |
 | **Dialog** | What it says and what you can answer |
 
 **Save** writes it to the file and changes every copy of that NPC in the world right away. If something is wrong, the
@@ -670,6 +680,78 @@ send it home early. It doesn't follow through portals.
 
 Guards and followers normally can't be hurt, like all NPCs. With `can-be-hurt: true` they can die, and then they're gone.
 
+### Workers
+
+A worker looks around its place for things to do, walks there, does them, and brings what it got to a chest. Try it:
+place a chest, and next to it `/mobwright npc place farmhand`, with a field nearby.
+
+```yaml
+farmhand:
+  name: "&aWim"
+  equipment: { hand: iron_hoe }
+  role:
+    type: worker
+    jobs: [farmer, gatherer]
+    range: 16
+    time: day
+```
+
+One worker can have several jobs. The first one is the most important.
+
+| Job | What it does by itself | Option |
+|---|---|---|
+| `farmer` | Harvests what's ripe and plants it again. Fills empty farmland with seeds from the chest | |
+| `lumberjack` | Cuts down whole trees and plants new ones. Leaves houses made of logs alone | |
+| `miner` | Mines ores it can see. It doesn't look through stone, and stays away from lava | `miner: [coal_ore, "#iron_ores"]` for only these blocks |
+| `gatherer` | Picks up what lies on the ground | `gatherer: [stick, apple]` for only these items |
+| `hauler` | Empties the chests with this name into its own | `hauler: Mine` |
+| `builder` | Nothing. It only works on tasks | |
+
+A job with an option gets its own line:
+
+```yaml
+    jobs:
+      - hauler: Mine
+      - miner: [coal_ore, iron_ore]
+```
+
+| Option | Meaning |
+|---|---|
+| `jobs` | See above |
+| `range` | How many blocks around its place it works (16, at most 32) |
+| `storage` | The name of the chests it uses. Without it: any chest, barrel or shulker box in its range |
+| `time` | `day`, `night` or `always` (always) |
+| `speed` | 2 is twice as fast (1) |
+| `answer` | What players say to hear what it's doing (*How is the work going?*) |
+
+- **To name a chest**, rename it in an anvil before you place it.
+- **Not working? Click it.** It tells you what's wrong, for example that its bags are full or what it needs.
+- It works with the tool in its hand, if that's the right one. Otherwise it works as if it had an iron one.
+- Two workers never do the same thing. They only work while a player is near enough for that part of the world to be loaded.
+- What it carries is never lost. If it dies or you remove it, it drops everything.
+- They also work when the game rule `mobGriefing` is off. You put them there on purpose, after all. Mods that protect
+  land can still stop them.
+
+### Tasks and buildings
+
+Some work has to be done only once, like building a house. That goes on a list, and **every worker with the right job who
+lives within 64 blocks helps**: builders build, miners dig, haulers bring things.
+
+`/mobwright task build cottage` asks for the example cottage, with you in the middle of it. Its floor takes the place of
+the ground you stand on. Sparks show where it will be, so you can still remove it with `/mobwright task remove` if that's
+wrong. The builder needs the blocks in its chest. `/mobwright task list` shows what's missing.
+
+- Add `90`, `180` or `270` to turn it: `/mobwright task build cottage 90`
+- Add `false` after that to build it without needing any blocks: `/mobwright task build cottage 0 false`
+- Builders clear away earth, stone and plants. Anything else might be yours, so they leave it and tell you it's in the way.
+
+**Your own buildings:** build it once, look at two opposite corners with F3 on, and type
+`/mobwright building save my_house <x y z> <x y z>`. Include the floor. Things inside chests and texts on signs aren't
+saved. It can be 64 blocks long, wide and high. Files made with Minecraft's own structure blocks (`.nbt`) work too.
+
+**From a dialog or skill:** the action `build: cottage` puts a building where its target is. With options:
+`build: { building: cottage, turn: 90, materials: false }`. The carpenter in `npcs/workers.yml` does this when you ask.
+
 ## 10. Blockbench models
 
 1. In Blockbench, make a **Bedrock Entity** model (or a *GeckoLib Animated Model*, if you have that plugin).
@@ -716,4 +798,4 @@ To add a new skill action, look at the top of `skill/Actions.java`. It's one lin
 - `gradlew.bat runVisualCheck` starts the real game, plays through the example mobs by itself and saves pictures in
   `run/visual-check/screenshots`. If the MagicSpellsNeo project is next to this one and has been built, it also tries
   some spells. Add `-Ponly=npcs` to check only the NPCs, or
-  `-Ponly=jobs` for only their jobs and the bigger skills.
+  `-Ponly=jobs` for only their jobs and the bigger skills, `-Ponly=items` or `-Ponly=work`.

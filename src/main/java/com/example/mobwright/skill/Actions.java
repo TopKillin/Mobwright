@@ -14,8 +14,11 @@ import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.mob.Threat;
 import com.example.mobwright.network.PlayAnimationPayload;
+import com.example.mobwright.work.BuildTask;
+import com.example.mobwright.work.TaskBoard;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -114,6 +117,7 @@ public final class Actions {
         TYPES.put("lightning", new Type("damage", Needs.TARGET_OR_SELF, Actions::lightning));
         TYPES.put("skill", new Type("id", Needs.TARGET_OR_SELF, Actions::skill));
         TYPES.put("random-skill", new Type("ids", Needs.TARGET_OR_SELF, Actions::randomSkill));
+        TYPES.put("build", new Type("building", Needs.TARGET_OR_SELF, Actions::build));
         // About the mob itself.
         TYPES.put("animation", new Type("name", Needs.NOTHING, Actions::animation));
         TYPES.put("phase", new Type("name", Needs.NOTHING, Actions::phase));
@@ -363,6 +367,21 @@ public final class Actions {
             bolt.moveTo(target.position());
             bolt.setVisualOnly(!damage);
             context.level().addFreshEntity(bolt);
+        };
+    }
+
+    /** Puts a building on the task board. Builders who live nearby make it. */
+    @Nullable
+    private static Action build(ConfigNode options, GameLookup lookup) {
+        String building = lookup.building(options);
+        int turn = options.integer("turn", 0, 0, 270);
+        boolean materials = options.bool("materials", true);
+        if (turn % 90 != 0) options.get("turn").error("it can be turned by 0, 90, 180 or 270 degrees");
+        return building == null ? null : (context, target) -> {
+            BuildTask task = new BuildTask(building, BlockPos.containing(target.position()).below(), BuildTask.turn(turn), materials);
+            if (task.box() == null) return;
+            TaskBoard.of(context.level()).add(task);
+            task.showOutline(context.level());
         };
     }
 

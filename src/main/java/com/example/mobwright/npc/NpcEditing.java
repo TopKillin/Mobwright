@@ -8,6 +8,7 @@ import com.example.mobwright.config.YamlText;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.model.SkinFiles;
 import com.example.mobwright.network.EditorPayloads;
+import com.example.mobwright.work.Buildings;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.chat.Component;
@@ -94,7 +95,7 @@ public final class NpcEditing {
             if (node != null && node.get(id) != null) {
                 Map<String, ItemStack> items = new HashMap<>();
                 Mobs.items().forEach((itemId, item) -> items.put(itemId, item.stack()));
-                NpcDefinition.parse(id, node.get(id), new GameLookup(registries, items), SkinFiles.scan(folder.resolve("skins")));
+                NpcDefinition.parse(id, node.get(id), new GameLookup(registries, items, Buildings.names(folder)), SkinFiles.scan(folder.resolve("skins")));
             }
             if (problems.errorCount() > 0) {
                 return problems.all().stream().filter(Problems.Problem::blocking).map(problem -> describe(id, problem)).toList();

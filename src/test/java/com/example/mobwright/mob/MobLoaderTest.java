@@ -57,7 +57,7 @@ class MobLoaderTest {
 
     @Test
     void shippedExamplesHaveNoProblems() throws Exception {
-        for (String file : List.of("mobs/examples.yml", "items/examples.yml", "drops/examples.yml", "natural-spawns/examples.yml", "spawners/examples.yml", "skills/examples.yml", "factions/examples.yml", "npcs/old_tom.yml", "npcs/village.yml", "skins/old_tom.png", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png")) {
+        for (String file : List.of("mobs/examples.yml", "items/examples.yml", "drops/examples.yml", "natural-spawns/examples.yml", "spawners/examples.yml", "skills/examples.yml", "factions/examples.yml", "npcs/old_tom.yml", "npcs/village.yml", "npcs/workers.yml", "buildings/cottage.nbt", "skins/old_tom.png", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png")) {
             Files.createDirectories(folder.resolve(file).getParent());
             try (InputStream in = MobLoader.class.getResourceAsStream("/examples/" + file)) {
                 assertNotNull(in, file);

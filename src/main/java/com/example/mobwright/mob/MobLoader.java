@@ -14,6 +14,7 @@ import com.example.mobwright.npc.NpcDefinition;
 import com.example.mobwright.skill.Skill;
 import com.example.mobwright.spawner.SpawnerDefinition;
 import com.example.mobwright.spawning.SpawnRule;
+import com.example.mobwright.work.Buildings;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -46,10 +47,10 @@ public final class MobLoader {
         // Items first, since everything else can use them. Their skills can use other items as well, so we read them twice.
         // The first time is only to know which ones there are. What's wrong with them is reported the second time.
         Map<String, ItemStack> stacks = new HashMap<>();
-        GameLookup firstLook = new GameLookup(registries, Map.of());
+        GameLookup firstLook = new GameLookup(registries, Map.of(), List.of());
         YamlFolder.load(folder, "items", "item", new Problems(), previous.items(), ItemDefinition::file, new ArrayList<>(),
                 (id, node) -> ItemDefinition.parse(id, node, firstLook, false)).forEach((id, item) -> stacks.put(id, item.stack()));
-        GameLookup lookup = new GameLookup(registries, stacks);
+        GameLookup lookup = new GameLookup(registries, stacks, Buildings.names(folder));
         Map<String, ItemDefinition> items = YamlFolder.load(folder, "items", "item", problems, previous.items(),
                 ItemDefinition::file, keptOld, (id, node) -> ItemDefinition.parse(id, node, lookup, true));
         stacks.clear();

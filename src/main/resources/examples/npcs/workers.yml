@@ -1,0 +1,47 @@
+# Three NPCs that work. Place them with /mobwright npc place farmhand (and forester, carpenter).
+# Put a chest near each of them. That's where they bring things and look for what they need.
+
+farmhand:
+  name: "&aWim"
+  title: "&7Farmhand"
+  equipment: { hand: iron_hoe, head: leather_helmet }
+  role:
+    type: worker
+    jobs: [farmer, gatherer]    # the most important one first
+    range: 16                   # blocks around his place
+    time: day                   # day, night or always
+  dialog: The soil is good this year.
+
+forester:
+  name: "&2Asta"
+  title: "&7Forester"
+  slim: true
+  equipment: { hand: iron_axe, chest: leather_chestplate }
+  role:
+    type: worker
+    jobs:
+      - lumberjack
+      - gatherer: [oak_sapling, birch_sapling, spruce_sapling, stick, apple]    # only picks up these
+    range: 24
+
+# Builders, haulers and everyone else get what they can't decide themselves from the task board:
+# /mobwright task build cottage
+carpenter:
+  name: "&6Bram"
+  title: "&7Carpenter"
+  equipment: { hand: iron_pickaxe }
+  role:
+    type: worker
+    jobs: [builder, miner]
+    range: 24
+    speed: 2                    # twice as fast
+  dialog:
+    start:
+      text: "Need a roof over your head, {player}?"
+      answers:
+        - text: Build me a cottage right here
+          go-to: alright
+          do:
+            - build: cottage    # where the player stands
+    alright:
+      text: I'll start right away. Bring me wood and stone, I'll get them from the chest. And don't stand in the way!

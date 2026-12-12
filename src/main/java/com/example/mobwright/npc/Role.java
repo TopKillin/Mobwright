@@ -4,6 +4,7 @@ import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Suggest;
 import com.example.mobwright.faction.Faction;
+import com.example.mobwright.work.Job;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
@@ -12,7 +13,7 @@ import java.util.List;
 
 /** An NPC's job. */
 public sealed interface Role {
-    List<String> TYPES = List.of("trader", "guard", "follower");
+    List<String> TYPES = List.of("trader", "guard", "follower", "worker");
     int TICKS_PER_MINUTE = 20 * 60;
 
     /**
@@ -44,6 +45,16 @@ public sealed interface Role {
      */
     record Follower(@Nullable ItemStack price, int ticks, boolean fights, double damage, String answer) implements Role {}
 
+    /**
+     * @param jobs    the most important one first
+     * @param range   how far from its place it works
+     * @param night   true if it only works at night, false if only by day. Null if always
+     * @param storage the name of the chests it uses, or empty for any
+     * @param speed   2 is twice as fast
+     * @param answer  what the player says to hear what it's doing
+     */
+    record Worker(List<Job> jobs, int range, @Nullable Boolean night, String storage, double speed, String answer) implements Role {}
+
     /** Reads {@code role:}. Problems are noted. */
     @Nullable
     static Role parse(@Nullable ConfigNode node, GameLookup lookup) {
@@ -66,6 +77,8 @@ public sealed interface Role {
             case "follower" -> new Follower(options.has("price") ? lookup.amountOfItem(options.get("price")) : null,
                     minutes(options, "time", 20), options.bool("fights", true), options.number("damage", 3, 0, 1000),
                     options.text("answer", "Come with me"));
+            case "worker" -> new Worker(Job.parseAll(options, lookup), options.integer("range", 16, 2, 32), night(options), options.text("storage", ""),
+                    options.number("speed", 1, 0.1, 20), options.text("answer", "How is the work going?"));
             default -> {
                 options.error("there is no role called '" + type + "'." + Suggest.closest(type, TYPES) + " Available: " + String.join(", ", TYPES));
                 yield null;
@@ -73,6 +86,14 @@ public sealed interface Role {
         };
         if (role != null) options.finish();
         return role;
+    }
+
+    @Nullable
+    private static Boolean night(ConfigNode options) {
+        String time = options.text("time", "always");
+        if (time.equals("day") || time.equals("night")) return time.equals("night");
+        if (!time.equals("always")) options.get("time").error("the time must be day, night or always");
+        return null;
     }
 
     private static int minutes(ConfigNode options, String key, int normally) {
