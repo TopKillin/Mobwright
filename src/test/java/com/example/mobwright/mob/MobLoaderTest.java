@@ -1,0 +1,168 @@
+package com.example.mobwright.mob;
+
+import com.example.mobwright.config.Problems;
+import com.example.mobwright.model.ModelFiles;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Items;
+import net.neoforged.testframework.junit.EphemeralTestServerProvider;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Reading mob files, and above all: saying clearly what's wrong with them. */
+@ExtendWith(EphemeralTestServerProvider.class)
+class MobLoaderTest {
+    @TempDir
+    Path folder;
+    HolderLookup.Provider registries;
+
+    @BeforeEach
+    void setUp(MinecraftServer server) {
+        registries = server.registryAccess();
+    }
+
+    private MobLoader.Result load(String yaml) throws Exception {
+        return load(yaml, Map.of());
+    }
+
+    private MobLoader.Result load(String yaml, Map<String, MobDefinition> previous) throws Exception {
+        Files.createDirectories(folder.resolve("mobs"));
+        Files.writeString(folder.resolve("mobs/test.yml"), yaml);
+        return MobLoader.load(folder.resolve("mobs"), registries, ModelFiles.scan(folder.resolve("models")), previous);
+    }
+
+    /** Loads a broken file and checks that exactly one problem is reported, with this line and text. */
+    private void assertProblem(String yaml, int line, String... words) throws Exception {
+        List<Problems.Problem> problems = load(yaml).problems();
+        assertEquals(1, problems.size(), () -> "expected one problem but got " + problems);
+        String text = problems.get(0).toString();
+        assertEquals(line, problems.get(0).line(), text);
+        for (String word : words) assertTrue(text.contains(word), () -> "'" + word + "' isn't in: " + text);
+    }
+
+    @Test
+    void shippedExamplesHaveNoProblems() throws Exception {
+        for (String file : List.of("mobs/examples.yml", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png")) {
+            Files.createDirectories(folder.resolve(file).getParent());
+            try (InputStream in = MobLoader.class.getResourceAsStream("/examples/" + file)) {
+                assertNotNull(in, file);
+                Files.copy(in, folder.resolve(file));
+            }
+        }
+        MobLoader.Result result = MobLoader.load(folder.resolve("mobs"), registries, ModelFiles.scan(folder.resolve("models")), Map.of());
+        assertEquals(List.of(), result.problems());
+        assertEquals(java.util.Set.of("ember_brute", "frost_archer", "brood_mother", "broodling"), result.mobs().keySet());
+
+        MobDefinition brute = result.mobs().get("ember_brute");
+        assertEquals(EntityType.ZOMBIE, brute.base());
+        assertEquals("Ember Brute", brute.name().getString());
+        assertEquals(3, brute.skills().size());
+        assertFalse(brute.keepNormalDrops());
+        assertEquals(1, brute.drops().get(0).amount().min());
+        assertEquals(3, brute.drops().get(0).amount().max());
+        assertEquals(0.5, brute.drops().get(0).chance());
+        assertTrue(result.mobs().get("frost_archer").equipment().get(EquipmentSlot.MAINHAND).is(Items.BOW));
+    }
+
+    /** People will copy this one, so it had better work. Tests run in build/minecraft-junit. */
+    @Test
+    void readmeExampleHasNoProblems() throws Exception {
+        String readme = Files.readString(Path.of("../../README.md")).replace("\r", "");
+        int start = readme.indexOf("```yaml\ngoblin:") + "```yaml\n".length();
+        MobLoader.Result result = load(readme.substring(start, readme.indexOf("```", start)));
+        assertEquals(List.of(), result.problems());
+        assertTrue(result.mobs().containsKey("goblin"));
+    }
+
+    @Test
+    void explainsTypos() throws Exception {
+        assertProblem("a:\n  base: zombie\n  helth: 20\n", 3, "test.yml line 3", "helth", "Did you mean 'health'?");
+        assertProblem("a:\n  base: zombee\n", 2, "no mob called 'zombee'", "zombie");
+        assertProblem("a:\n  base: zombie\n  equipment: { hand: iron_ax }\n", 3, "iron_axe");
+        assertProblem("a:\n  base: zombie\n  skills:\n    - when: hit\n      target: self\n      do:\n        - heal: 1\n", 4, "skills #1", "spawn, attack, hurt, death, timer");
+        assertProblem("a:\n  base: zombie\n  skills:\n    - when: hurt\n      target: self\n      do:\n        - heel: 1\n", 7, "do #1", "Did you mean 'heal'?");
+        assertProblem("a:\n  base: zombie\n  skills:\n    - when: hurt\n      target: self\n      do:\n        - effect: { id: posion }\n", 7, "Did you mean 'poison'?");
+        assertProblem("a:\n  base: zombie\n  skills:\n    - when: hurt\n      target: self\n      do:\n        - sound: entity.zombie.hrt\n", 7, "entity.zombie.hurt");
+    }
+
+    @Test
+    void explainsWrongValues() throws Exception {
+        assertProblem("a:\n  base: zombie\n  health: lots\n", 3, "'lots' isn't a number");
+        assertProblem("a:\n  base: zombie\n  health: 0\n", 3, "between 1 and 1024");
+        assertProblem("a:\n  base: zombie\n  glowing: maybe\n", 3, "true or false");
+        assertProblem("a:\n  base: zombie\n  drops:\n    - { item: stick, chance: 30 }\n", 4, "30%");
+        assertProblem("a:\n  base: zombie\n  drops:\n    - { item: stick, amount: 3-1 }\n", 4, "1-3");
+        assertProblem("a:\n  health: 5\n", 2, "'base' is missing");
+        assertProblem("a:\n  base: zombie\n  skills:\n    - when: timer\n      target: self\n      do:\n        - heal: 1\n", 4, "'every' is missing");
+        assertProblem("a:\n  base: zombie\n  skills:\n    - when: hurt\n      do:\n        - damage: 1\n", 6, "who should 'damage' affect?");
+        assertProblem("a:\n  base: zombie\n  skills:\n    - when: hurt\n      target: self\n", 4, "does nothing");
+    }
+
+    @Test
+    void explainsYamlMistakes() throws Exception {
+        assertProblem("a:\n\tbase: zombie\n", 2, "tab");
+        assertProblem("a:\n  base: zombie\n  name: &6Golden Guy\n", 3, "quotes");
+        assertProblem("a:\n  base: zombie\n  health: 5\n  health: 6\n", 4, "written twice");
+        assertProblem("a:\n  base: zombie\n  name: \"oops\n", 4, "isn't valid YAML");
+        assertProblem("- base: zombie\n", 1, "starting with its id");
+        assertProblem("Big Mob:\n  base: zombie\n", 2, "small letters");
+    }
+
+    @Test
+    void warningsDontStopAMobFromLoading() throws Exception {
+        MobLoader.Result cow = load("a:\n  base: cow\n  damage: 5\n");
+        assertTrue(cow.mobs().containsKey("a"));
+        assertTrue(cow.problems().get(0).toString().contains("doesn't attack"), cow.problems().toString());
+
+        MobLoader.Result summon = load("a:\n  base: zombie\n  skills:\n    - when: spawn\n      do:\n        - summon: nobody\n");
+        assertTrue(summon.mobs().containsKey("a"));
+        assertTrue(summon.problems().get(0).toString().contains("no mob called 'nobody'"), summon.problems().toString());
+    }
+
+    @Test
+    void pointsOutBlockbenchProjectsThatWerentExported() throws Exception {
+        Files.createDirectories(folder.resolve("models"));
+        Files.writeString(folder.resolve("models/Big Guy.bbmodel"), "{}");
+        assertProblem("a:\n  base: zombie\n  model: big_guy\n", 3, "Export it first");
+        Files.writeString(folder.resolve("models/Big Guy.geo.json"), "{}");
+        assertEquals(List.of(), load("a:\n  base: zombie\n  model: big_guy\n").problems());
+    }
+
+    @Test
+    void oneBrokenMobDoesntStopTheOthersAndKeepsItsOldVersion() throws Exception {
+        MobLoader.Result good = load("a:\n  base: zombie\nb:\n  base: cow\n");
+        assertEquals(2, good.mobs().size());
+
+        MobLoader.Result broken = load("a:\n  base: zombeee\nb:\n  base: pig\n", good.mobs());
+        assertEquals(EntityType.ZOMBIE, broken.mobs().get("a").base());
+        assertEquals(EntityType.PIG, broken.mobs().get("b").base());
+        assertEquals(List.of("a"), broken.keptOld());
+
+        MobLoader.Result unreadable = load("a:\n\tbase: zombie\n", good.mobs());
+        assertEquals(2, unreadable.mobs().size());
+
+        MobLoader.Result deleted = load("b:\n  base: cow\n", good.mobs());
+        assertEquals(java.util.Set.of("b"), deleted.mobs().keySet());
+    }
+
+    @Test
+    void sameIdInTwoFilesIsReported() throws Exception {
+        Files.createDirectories(folder.resolve("mobs"));
+        Files.writeString(folder.resolve("mobs/another.yml"), "a:\n  base: cow\n");
+        MobLoader.Result result = load("a:\n  base: zombie\n");
+        assertEquals(EntityType.COW, result.mobs().get("a").base());
+        assertTrue(result.problems().get(0).toString().contains("already a mob called 'a' in another.yml"));
+    }
+}

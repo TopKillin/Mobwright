@@ -1,0 +1,145 @@
+package com.example.mobwright.skill;
+
+import com.example.mobwright.MobwrightMod;
+import com.example.mobwright.mob.MobData;
+import com.example.mobwright.mob.MobDefinition;
+import com.example.mobwright.mob.Mobs;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Runs skills. They never start in the middle of a game event: they wait for the end of the tick, so a skill
+ * that kills or pushes something can't upset the hit that caused it.
+ */
+@EventBusSubscriber(modid = MobwrightMod.MODID)
+public final class SkillRunner {
+    /** Skills that set each other off stop after this many links (A hurts B, B's skill hurts A, ...). */
+    private static final int MAX_DEPTH = 5;
+
+    private static final class Task {
+        int ticksLeft;
+        final Runnable work;
+
+        Task(int ticksLeft, Runnable work) {
+            this.ticksLeft = ticksLeft;
+            this.work = work;
+        }
+    }
+
+    private static List<Task> tasks = new ArrayList<>();
+    /** The skill whose action is running right now, if any. */
+    @Nullable private static SkillContext running;
+
+    /** Something happened to this mob: queue its skills that were waiting for it. */
+    public static void fire(Mob mob, Trigger trigger, @Nullable LivingEntity other) {
+        MobDefinition definition = Mobs.definitionOf(mob);
+        if (definition == null) return;
+        for (Skill skill : definition.skills()) {
+            if (skill.trigger() == trigger) start(mob, skill, other);
+        }
+    }
+
+    /** Called every tick for every custom mob. */
+    public static void tickTimers(Mob mob, MobDefinition definition) {
+        for (Skill skill : definition.skills()) {
+            if (skill.trigger() == Trigger.TIMER && mob.tickCount % skill.every() == 0) start(mob, skill, null);
+        }
+    }
+
+    /** True while one of this mob's own skills is acting. Skill damage doesn't count as an attack. */
+    public static boolean isActing(Mob mob) {
+        return running != null && running.mob() == mob;
+    }
+
+    private static void start(Mob mob, Skill skill, @Nullable LivingEntity other) {
+        int depth = running == null ? 0 : running.depth() + 1;
+        if (depth > MAX_DEPTH) return;
+        SkillContext context = new SkillContext(mob, skill.trigger(), other, depth);
+        later(0, () -> begin(context, skill));
+    }
+
+    private static void begin(SkillContext context, Skill skill) {
+        if (!canAct(context)) return;
+        MobData data = Mobs.dataOf(context.mob());
+        long now = context.level().getGameTime();
+        if (data == null || now < data.readyAt(skill)) return;
+        for (Condition condition : skill.conditions()) {
+            if (!condition.test(context)) return;
+        }
+        List<LivingEntity> targets = List.of();
+        if (skill.target() != null) {
+            targets = skill.target().find(context);
+            if (targets.isEmpty()) return; // nobody there: don't waste the cooldown
+        }
+        if (skill.cooldown() > 0) data.setReadyAt(skill, now + skill.cooldown());
+        runSteps(context, skill, targets, 0);
+    }
+
+    private static void runSteps(SkillContext context, Skill skill, List<LivingEntity> targets, int from) {
+        SkillContext before = running;
+        running = context;
+        try {
+            for (int i = from; i < skill.steps().size(); i++) {
+                if (!canAct(context)) return;
+                Skill.Step step = skill.steps().get(i);
+                if (step.action() == null) {
+                    if (step.pause() == 0) continue;
+                    int next = i + 1;
+                    // What's queued now is looked at next tick, so one tick is already covered.
+                    later(step.pause() - 1, () -> runSteps(context, skill, targets, next));
+                    return;
+                }
+                for (LivingEntity target : step.target() == null ? targets : step.target().find(context)) {
+                    // Targets may have left or died since the skill started. The mob itself is fine: it may be dying.
+                    boolean here = !target.isRemoved() && target.level() == context.mob().level();
+                    if (target == context.mob() || here && target.isAlive()) step.action().run(context, target);
+                }
+            }
+        } catch (RuntimeException e) {
+            // One bad skill shouldn't take the whole server down.
+            MobwrightMod.LOGGER.error("A '{}' skill of {} failed", skill.trigger().id(), context.mob(), e);
+        } finally {
+            running = before;
+        }
+    }
+
+    /** A dead mob can only finish its death skills. */
+    private static boolean canAct(SkillContext context) {
+        Entity.RemovalReason gone = context.mob().getRemovalReason();
+        if (context.trigger() == Trigger.DEATH) return gone == null || gone == Entity.RemovalReason.KILLED;
+        return gone == null && context.mob().isAlive();
+    }
+
+    private static void later(int ticks, Runnable work) {
+        tasks.add(new Task(ticks, work));
+    }
+
+    @SubscribeEvent
+    static void onServerTick(ServerTickEvent.Post event) {
+        if (tasks.isEmpty()) return;
+        // Anything queued while these run goes into the new list and waits for the next tick.
+        List<Task> current = tasks;
+        tasks = new ArrayList<>();
+        for (Task task : current) {
+            if (task.ticksLeft-- > 0) tasks.add(task);
+            else task.work.run();
+        }
+    }
+
+    @SubscribeEvent
+    static void onServerStopped(ServerStoppedEvent event) {
+        tasks = new ArrayList<>();
+        running = null;
+    }
+
+    private SkillRunner() {}
+}

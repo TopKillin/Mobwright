@@ -1,0 +1,112 @@
+# Example mobs for Mobwright. Change anything you like, save, then type /mobwright reload in the game.
+# Mobs already in the world get changed skills and drops right away. Changed stats, names and gear only show on
+# newly spawned ones.
+#
+# Any file in this folder that ends in .yml is loaded, so you can make your own files next to this one.
+# Two YAML rules to remember: indent with spaces (never tabs), and put quotes around text with & colours.
+
+# A slow, tough boss with a Blockbench model (see the models folder next to this one).
+ember_brute:
+  base: zombie                # which normal mob it behaves like
+  name: "&6Ember Brute"       # & codes are colours: &6 gold, &c red, &l bold...
+  model: ember_brute          # models/ember_brute.geo.json, .png and .animation.json
+  health: 80
+  damage: 9
+  armor: 6
+  speed: 0.2                  # a normal zombie has 0.23
+  knockback-resistance: 0.7   # 0 = flies away when hit, 1 = doesn't budge
+  scale: 1.2                  # bigger body and bigger hitbox
+  fire-proof: true            # also keeps it from burning in daylight
+  despawn: false              # stays even when all players are far away
+
+  skills:
+    # Hits set you on fire.
+    - when: attack
+      target: target
+      do:
+        - ignite: 3
+
+    # Below half health it sometimes answers a hit with a ground slam.
+    - when: hurt
+      if: { health-below: 50%, chance: 0.3, players-nearby: 6 }
+      cooldown: 8
+      do:
+        - animation: slam
+        - wait: 0.7           # the moment the fists reach the ground
+        - sound: { id: entity.generic.explode, volume: 0.8, pitch: 0.7 }
+        - particles: { id: flame, amount: 60, spread: 1.5, speed: 0.05 }
+        - damage: 6
+          target: { players-within: 5 }
+        - launch: 0.6
+          target: { players-within: 5 }
+
+    - when: death
+      target: self
+      do:
+        - particles: { id: lava, amount: 40 }
+        - sound: entity.blaze.death
+
+  xp: 25
+  drops:                      # these replace the zombie's normal drops
+    - { item: blaze_rod, amount: 1-3, chance: 50% }
+    - { item: gold_ingot, amount: 2-5 }
+
+# A skeleton that slows you down and gets away.
+frost_archer:
+  base: skeleton
+  name: "&bFrost Archer"
+  health: 30
+  fire-proof: true
+  equipment:
+    hand: bow[enchantments={levels:{"minecraft:power":2}}]
+    head: leather_helmet[dyed_color=8443135]
+    chest: leather_chestplate[dyed_color=8443135]
+  skills:
+    - when: attack
+      target: target
+      do:
+        - effect: { id: slowness, seconds: 4, level: 2 }
+        - particles: { id: snowflake, amount: 25 }
+    - when: hurt
+      if: { health-below: 10 }
+      target: self
+      cooldown: 20
+      do:
+        - effect: { id: speed, seconds: 5, level: 3 }
+        - heal: 6
+  xp: 10
+  drops:
+    - { item: arrow, amount: 3-8 }
+    - { item: packed_ice, chance: 25% }
+
+# A big spider that keeps calling her children.
+brood_mother:
+  base: spider
+  name: "&2Brood Mother"
+  health: 60
+  damage: 5
+  scale: 1.6
+  skills:
+    - when: timer
+      every: 10
+      if: { players-nearby: 16 }
+      do:
+        - sound: { id: entity.spider.ambient, pitch: 0.6 }
+        - summon: { mob: broodling, amount: 2, radius: 3, max-nearby: 6 }
+    - when: death
+      target: { players-within: 16 }
+      do:
+        - message: "&2The brood scatters..."
+  xp: 20
+  drops:
+    - { item: spider_eye, amount: 2-4 }
+    - { item: cobweb, amount: 1-2, chance: 0.5 }
+
+# The Brood Mother's helper. It has no name, so nothing shows above its head.
+broodling:
+  base: cave_spider
+  health: 6
+  damage: 2
+  scale: 0.6
+  keep-normal-drops: false
+  xp: 1

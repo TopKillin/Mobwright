@@ -1,0 +1,125 @@
+plugins {
+    id 'java-library'
+    id 'idea'
+    id 'net.neoforged.moddev' version "${moddev_version}"
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+// Minecraft 1.21.1 requires Java 21.
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    mavenCentral()
+    // GeckoLib is published here.
+    exclusiveContent {
+        forRepository {
+            maven { url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/' }
+        }
+        filter { includeGroup 'software.bernie.geckolib' }
+    }
+}
+
+// A second, tiny mod that is never shipped: it opens a test world, spawns the example mobs and takes screenshots.
+// Run it with "gradlew runVisualCheck" and look in run/visual-check/screenshots.
+sourceSets {
+    visualCheck {
+        compileClasspath += main.output
+        runtimeClasspath += main.output
+    }
+}
+configurations {
+    visualCheckImplementation.extendsFrom implementation
+}
+
+neoForge {
+    version = project.neoforge_version
+    addModdingDependenciesTo(sourceSets.visualCheck)
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+        visual_check {
+            sourceSet(sourceSets.visualCheck)
+        }
+    }
+
+    runs {
+        client {
+            client()
+        }
+        server {
+            server()
+            programArgument '--nogui'
+            gameDirectory = project.file('run/server')
+        }
+        visualCheck {
+            client()
+            gameDirectory = project.file('run/visual-check')
+            sourceSet = sourceSets.visualCheck
+        }
+        client { loadedMods = [project.neoForge.mods."${mod_id}"] }
+        server { loadedMods = [project.neoForge.mods."${mod_id}"] }
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    // JUnit tests run inside a loaded game, so they can use items, registries and NBT.
+    unitTest {
+        enable()
+        testedMod = mods."${mod_id}"
+    }
+}
+
+dependencies {
+    // Animated Blockbench models.
+    implementation "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
+
+    // SnakeYAML reads the mob files.
+    // "jarJar" packs it inside our mod jar so players don't need to install it separately.
+    jarJar(implementation("org.yaml:snakeyaml")) {
+        version {
+            strictly '[2.2,3)'
+            prefer '2.2'
+        }
+    }
+    // Makes SnakeYAML available when you run the game from IntelliJ / gradlew runClient.
+    additionalRuntimeClasspath 'org.yaml:snakeyaml:2.2'
+
+    // Gives tests a real Minecraft server that only exists in memory.
+    testImplementation "net.neoforged:testframework:${neoforge_version}"
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+// Fills in the version and name from gradle.properties, so they are only written in one place.
+processResources {
+    def values = [mod_id: mod_id, mod_name: mod_name, mod_version: mod_version,
+                  minecraft_version: minecraft_version, geckolib_version: geckolib_version]
+    inputs.properties values
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand values
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}
