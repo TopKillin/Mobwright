@@ -2,9 +2,9 @@ package com.example.mobwright.mob;
 
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModAttachments;
-import com.example.mobwright.model.ModelFiles;
 import com.example.mobwright.skill.SkillRunner;
 import com.example.mobwright.skill.Trigger;
+import com.example.mobwright.spawner.SpawnerDefinition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -12,35 +12,36 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 /** The loaded mobs, and everything needed to create and recognise them in the world. */
 public final class Mobs {
-    private static Map<String, MobDefinition> definitions = Map.of();
-    private static MobLoader.Result lastLoad = new MobLoader.Result(Map.of(), List.of(), List.of());
+    private static MobLoader.Result lastLoad = MobLoader.Result.EMPTY;
 
-    public static Map<String, MobDefinition> definitions() { return definitions; }
+    public static Map<String, MobDefinition> definitions() { return lastLoad.mobs(); }
+
+    public static Map<String, SpawnerDefinition> spawners() { return lastLoad.spawners(); }
 
     public static MobLoader.Result lastLoad() { return lastLoad; }
 
@@ -50,10 +51,9 @@ public final class Mobs {
     }
 
     static MobLoader.Result reload(MinecraftServer server, Path folder) {
-        lastLoad = MobLoader.load(folder.resolve("mobs"), server.registryAccess(),
-                ModelFiles.scan(folder.resolve("models")), definitions);
-        definitions = lastLoad.mobs();
-        MobwrightMod.LOGGER.info("Loaded {} mobs", definitions.size());
+        lastLoad = MobLoader.load(folder, server.registryAccess(), lastLoad);
+        BossBars.clear();
+        MobwrightMod.LOGGER.info("Loaded {} mobs and {} spawners", lastLoad.mobs().size(), lastLoad.spawners().size());
         lastLoad.problems().forEach(problem -> MobwrightMod.LOGGER.warn("{}", problem));
         for (ServerLevel level : server.getAllLevels()) {
             for (Entity entity : level.getAllEntities()) {
@@ -67,7 +67,8 @@ public final class Mobs {
     }
 
     static void clear() {
-        definitions = Map.of();
+        lastLoad = MobLoader.Result.EMPTY;
+        BossBars.clear();
     }
 
     // ------------------------------------------------------------------ recognising
@@ -82,14 +83,14 @@ public final class Mobs {
     @Nullable
     public static MobDefinition definitionOf(Mob mob) {
         MobData data = dataOf(mob);
-        return data == null ? null : definitions.get(data.id());
+        return data == null ? null : definitions().get(data.id());
     }
 
     /** Counts mobs by custom id, or by normal id ("zombie") if there's no custom mob with that name. */
     public static int countNearby(ServerLevel level, String id, Vec3 center, double blocks) {
         return level.getEntitiesOfClass(Mob.class, AABB.ofSize(center, blocks * 2, blocks * 2, blocks * 2), mob -> {
             MobData data = dataOf(mob);
-            if (definitions.containsKey(id)) return data != null && data.id().equals(id);
+            if (definitions().containsKey(id)) return data != null && data.id().equals(id);
             return data == null && EntityType.getKey(mob.getType()).equals(ResourceLocation.tryParse(id));
         }).size();
     }
@@ -107,13 +108,30 @@ public final class Mobs {
     /** Spawns a custom mob, or an ordinary one if no custom mob has this id. Returns null if neither exists. */
     @Nullable
     public static Mob spawnAny(ServerLevel level, String id, Vec3 position, float yaw) {
-        MobDefinition definition = definitions.get(id);
+        MobDefinition definition = definitions().get(id);
         if (definition != null) return spawn(level, definition, position, yaw);
-        ResourceLocation key = ResourceLocation.tryParse(id);
-        EntityType<?> type = key == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(key).orElse(null);
+        EntityType<?> type = baseOf(id);
         Mob mob = type == null ? null : create(level, type, position, yaw);
         if (mob != null) level.addFreshEntityWithPassengers(mob);
         return mob;
+    }
+
+    /** The normal mob behind a custom or normal id, or null if there's no such mob. */
+    @Nullable
+    public static EntityType<?> baseOf(String id) {
+        MobDefinition definition = definitions().get(id);
+        if (definition != null) return definition.base();
+        ResourceLocation key = ResourceLocation.tryParse(id);
+        return key == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(key).orElse(null);
+    }
+
+    /** How much space a mob takes up, by custom or normal id. */
+    public static EntityDimensions sizeOf(String id) {
+        MobDefinition definition = definitions().get(id);
+        EntityType<?> type = baseOf(id);
+        if (type == null) return EntityType.ZOMBIE.getDimensions();
+        double scale = definition == null ? 1 : definition.attributes().getOrDefault(Attributes.SCALE, 1.0);
+        return type.getDimensions().scale((float) scale);
     }
 
     /** Returns null if the game refused to create it. */
@@ -175,22 +193,26 @@ public final class Mobs {
         instance.setBaseValue(value);
     }
 
-    /** A free spot near {@code around} that can be reached in a straight line, so nothing ends up inside a wall. */
-    public static Vec3 findRoom(ServerLevel level, LivingEntity around, double radius) {
-        RandomSource random = around.getRandom();
+    /**
+     * A free spot near {@code center} that can be reached in a straight line, so nothing ends up inside a wall
+     * or in the next room. Uses {@code center} itself if it can't find one.
+     */
+    public static Vec3 findRoom(ServerLevel level, Vec3 center, double radius, EntityDimensions size) {
+        Vec3 from = center.add(0, 1, 0);
         for (int attempt = 0; attempt < 12; attempt++) {
-            double x = around.getX() + (random.nextDouble() * 2 - 1) * radius;
-            double z = around.getZ() + (random.nextDouble() * 2 - 1) * radius;
-            for (int up = 0; up <= 2; up++) {
-                Vec3 spot = new Vec3(x, around.getY() + up, z);
-                boolean free = level.noCollision(new AABB(spot.x - 0.4, spot.y + 0.01, spot.z - 0.4, spot.x + 0.4, spot.y + 1.9, spot.z + 0.4));
-                if (!free) continue;
-                boolean reachable = level.clip(new ClipContext(around.getEyePosition(), spot.add(0, 1, 0),
-                        ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, around)).getType() == HitResult.Type.MISS;
+            double x = center.x + (level.random.nextDouble() * 2 - 1) * radius;
+            double z = center.z + (level.random.nextDouble() * 2 - 1) * radius;
+            for (int up : new int[]{0, 1, 2, -1, -2}) {
+                Vec3 spot = new Vec3(x, center.y + up, z);
+                boolean free = level.noCollision(size.makeBoundingBox(spot).deflate(0.01));
+                boolean onGround = !level.noCollision(new AABB(x - 0.2, spot.y - 1, z - 0.2, x + 0.2, spot.y - 0.01, z + 0.2));
+                if (!free || !onGround) continue;
+                boolean reachable = level.clip(new ClipContext(from, spot.add(0, size.height() / 2, 0), ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE, CollisionContext.empty())).getType() == HitResult.Type.MISS;
                 if (reachable) return spot;
             }
         }
-        return around.position();
+        return center;
     }
 
     private Mobs() {}

@@ -1,5 +1,6 @@
 package com.example.mobwright.visualcheck;
 
+import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.network.PlayAnimationPayload;
 import com.mojang.logging.LogUtils;
@@ -10,6 +11,8 @@ import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
@@ -28,7 +31,12 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import org.slf4j.Logger;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 
@@ -36,11 +44,16 @@ import java.util.function.Consumer;
 @Mod(value = "visual_check", dist = Dist.CLIENT)
 public final class VisualCheck {
     private static final Logger LOGGER = LogUtils.getLogger();
+    /** Some are aimed at the one who hit the mob, some fly where the mob looks, and the last ones are for the mob itself. */
+    private static final List<String> SPELLS = List.of("pain", "fireball", "lightning", "magic-missile", "explosive-arrow", "seeker", "frost-beam", "heal", "stoneskin");
+    private static final Set<String> ON_SELF = Set.of("heal", "stoneskin");
+
     private final Minecraft minecraft = Minecraft.getInstance();
     private final Map<Integer, Runnable> script = new TreeMap<>();
     private boolean started;
     private int ticksInWorld;
     private volatile Mob brute;
+    private volatile float lowestHealth;
     private volatile boolean slammed;
 
     public VisualCheck() {
@@ -115,8 +128,85 @@ public final class VisualCheck {
         }
         at(430, () -> {
             if (!slammed) LOGGER.error("VISUAL CHECK FAILED: the slam never hit the player");
-            minecraft.stop();
+            command("kill @e[type=!player]");
+            command("gamemode creative @a");
+            command("tp @a 0.5 -60 0.5 0 5");
+            command("mobwright spawner place brute_lair 0 -60 7");
         });
+        at(470, () -> command("mobwright spawner list"));
+        at(480, () -> shot("9-spawner-chat"));
+
+        // With MagicSpells in run/visual-check/mods: one mob for each spell, each aiming at the player.
+        at(490, () -> {
+            command("mobwright spawner remove");
+            command("kill @e[type=!player]");
+            command("gamemode survival @a");
+        });
+        int tick = 520;
+        for (String spell : SPELLS) {
+            // The fireball leaves fire behind, which would hurt the player during the next spells.
+            at(tick - 5, () -> {
+                command("fill -10 -60 -10 12 -56 12 air");
+                onServer(level -> level.players().getFirst().clearFire());
+            });
+            at(tick, () -> onServer(level -> {
+                ServerPlayer player = level.players().getFirst();
+                player.setHealth(20);
+                player.invulnerableTime = 0;
+                player.removeAllEffects();
+                brute = still(Mobs.spawnAny(level, "caster_" + spell.replace('-', '_'), new Vec3(3.5, -60, 7.5), 0));
+                brute.setHealth(10);
+                brute.setTarget(player);
+                brute.hurt(level.damageSources().playerAttack(player), 1);
+                lowestHealth = player.getHealth();
+            }));
+            // Checked every tick, because a player who has eaten heals again quickly.
+            for (int later = 1; later < 50; later++) {
+                at(tick + later, () -> onServer(level -> lowestHealth = Math.min(lowestHealth, level.players().getFirst().getHealth())));
+            }
+            at(tick + 6, () -> shot("10-spell-" + spell));
+            at(tick + 50, () -> onServer(level -> {
+                ServerPlayer player = level.players().getFirst();
+                LOGGER.info("VISUAL CHECK: {}: player went down to {} health and has {}, caster has {} health and {}", spell, lowestHealth,
+                        player.getActiveEffects(), brute.getHealth(), brute.getActiveEffects());
+                boolean worked = switch (spell) {
+                    case "frost-beam" -> player.hasEffect(MobEffects.MOVEMENT_SLOWDOWN);
+                    case "heal" -> brute.getHealth() > 10;
+                    case "stoneskin" -> {
+                        float before = brute.getHealth();
+                        brute.invulnerableTime = 0;
+                        brute.hurt(level.damageSources().generic(), 4);
+                        yield before - brute.getHealth() < 2.1; // half damage
+                    }
+                    default -> lowestHealth < 20;
+                };
+                if (!worked) LOGGER.error("VISUAL CHECK FAILED: {} did nothing", spell);
+                brute.discard();
+            }));
+            tick += 60;
+        }
+        at(tick, minecraft::stop);
+    }
+
+    private static void writeCasters() {
+        StringBuilder yaml = new StringBuilder();
+        for (String spell : SPELLS) {
+            yaml.append("""
+                    caster_%s:
+                      base: zombie
+                      name: "casts %s"
+                      fire-proof: true
+                      skills:
+                        - when: hurt
+                          target: %s
+                          do: [ cast-spell: %s ]
+                    """.formatted(spell.replace('-', '_'), spell, ON_SELF.contains(spell) ? "self" : "attacker", spell));
+        }
+        try {
+            Files.writeString(MobwrightMod.folder().resolve("mobs/visual-check.yml"), yaml);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static Mob still(Mob mob) {
@@ -144,6 +234,7 @@ public final class VisualCheck {
         minecraft.options.tutorialStep = TutorialSteps.NONE;
         if (!started && minecraft.getOverlay() == null && minecraft.screen != null) {
             started = true;
+            writeCasters();
             String name = "check-" + System.currentTimeMillis();
             minecraft.createWorldOpenFlows().createFreshLevel(name,
                     new LevelSettings(name, GameType.CREATIVE, false, Difficulty.NORMAL, true, new GameRules(), WorldDataConfiguration.DEFAULT),

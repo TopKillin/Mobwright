@@ -35,13 +35,14 @@ import java.util.Map;
  * @param drops           null means the file has no drops list
  * @param keepNormalDrops whether the base mob's usual loot drops as well
  * @param xp              null means "whatever this mob normally gives"
+ * @param bossBar         null means no bar at the top of the screen
  */
 public record MobDefinition(String id, String file, EntityType<?> base, @Nullable Component name, boolean showName,
                             Map<Holder<Attribute>, Double> attributes,
                             @Nullable Map<EquipmentSlot, ItemStack> equipment, float equipmentDropChance,
                             @Nullable String model, boolean despawn, boolean silent, boolean glowing, boolean baby,
                             boolean fireProof, List<Skill> skills, @Nullable List<Drop> drops,
-                            boolean keepNormalDrops, @Nullable Range xp) {
+                            boolean keepNormalDrops, @Nullable Range xp, @Nullable BossBar bossBar) {
 
     public record Drop(ItemStack item, Range amount, double chance) {}
 
@@ -149,7 +150,7 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
                 node.bool("baby", false), node.bool("fire-proof", false), List.copyOf(skills), drops,
                 // Listing your own drops replaces the normal ones, unless you ask for both.
                 node.bool("keep-normal-drops", drops == null),
-                node.has("xp") ? node.range("xp", 0, 0, 100000) : null);
+                node.has("xp") ? node.range("xp", 0, 0, 100000) : null, BossBar.parse(node));
         node.finish();
         return base == null ? null : definition;
     }

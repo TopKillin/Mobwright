@@ -27,10 +27,10 @@ repositories {
 
 // A second, tiny mod that is never shipped: it opens a test world, spawns the example mobs and takes screenshots.
 // Run it with "gradlew runVisualCheck" and look in run/visual-check/screenshots.
+// It plays with the finished mod jar, just like a player would, and adds MagicSpellsNeo if that project is next to this one.
 sourceSets {
     visualCheck {
         compileClasspath += main.output
-        runtimeClasspath += main.output
     }
 }
 configurations {
@@ -63,6 +63,7 @@ neoForge {
             client()
             gameDirectory = project.file('run/visual-check')
             sourceSet = sourceSets.visualCheck
+            loadedMods = [project.neoForge.mods.visual_check]
         }
         client { loadedMods = [project.neoForge.mods."${mod_id}"] }
         server { loadedMods = [project.neoForge.mods."${mod_id}"] }
@@ -91,7 +92,8 @@ dependencies {
         }
     }
     // Makes SnakeYAML available when you run the game from IntelliJ / gradlew runClient.
-    additionalRuntimeClasspath 'org.yaml:snakeyaml:2.2'
+    clientAdditionalRuntimeClasspath 'org.yaml:snakeyaml:2.2'
+    serverAdditionalRuntimeClasspath 'org.yaml:snakeyaml:2.2'
 
     // Gives tests a real Minecraft server that only exists in memory.
     testImplementation "net.neoforged:testframework:${neoforge_version}"
@@ -102,6 +104,13 @@ dependencies {
 test {
     useJUnitPlatform()
 }
+
+tasks.register('visualCheckMods', Sync) {
+    from tasks.named('jar')
+    from(file('../MagicSpellsNeo/build/libs')) { include 'magicspells-*.jar' }
+    into 'run/visual-check/mods'
+}
+tasks.matching { it.name == 'runVisualCheck' }.configureEach { dependsOn 'visualCheckMods' }
 
 // Fills in the version and name from gradle.properties, so they are only written in one place.
 processResources {

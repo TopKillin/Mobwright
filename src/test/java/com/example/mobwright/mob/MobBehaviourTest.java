@@ -3,9 +3,9 @@ package com.example.mobwright.mob;
 import com.example.mobwright.ModAttachments;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -18,7 +18,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.testframework.junit.EphemeralTestServerProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +26,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,12 +49,7 @@ class MobBehaviourTest {
 
     @AfterEach
     void cleanUp() {
-        game.run(level -> {
-            List<Entity> all = new ArrayList<>();
-            level.getAllEntities().forEach(all::add);
-            all.forEach(Entity::discard);
-        });
-        game.ticks(2);
+        game.cleanUp();
     }
 
     private Mob spawn(String id) {
@@ -91,6 +84,7 @@ class MobBehaviourTest {
                   equipment: { hand: iron_axe }
                 """).problems().stream().filter(p -> p.blocking()).toList());
         Mob mob = spawn("tank");
+        game.ticks(3); // the game adds the weapon's damage on the mob's first tick
         game.run(level -> {
             assertEquals(77, mob.getMaxHealth());
             assertEquals(77, mob.getHealth());
@@ -325,12 +319,7 @@ class MobBehaviourTest {
                         - message: "&ahello {player}, I am {mob}"
                 """);
         Mob mob = spawn("witchy");
-        FakePlayer player = game.call(level -> {
-            FakePlayer fake = FakePlayerFactory.getMinecraft(level);
-            fake.moveTo(SPOT.add(7, 0, 0));
-            level.addNewPlayer(fake);
-            return fake;
-        });
+        FakePlayer player = game.addPlayer(SPOT.add(7, 0, 0));
         game.ticks(10);
         assertFalse(player.hasEffect(MobEffects.GLOWING), "too far away");
         game.run(level -> player.setPos(SPOT.add(3, 0, 0)));
@@ -365,5 +354,46 @@ class MobBehaviourTest {
         assertTrue(mob.isAlive());
         assertEquals("", mob.getData(ModAttachments.MODEL));
         assertInstanceOf(Zombie.class, mob);
+    }
+
+    @Test
+    void bossBarFollowsHealthAndShowsToPlayersNearby() throws Exception {
+        game.load("""
+                boss:
+                  base: zombie
+                  name: "&cThe Boss"
+                  health: 100
+                  armor: 0
+                  boss-bar: { range: 10, color: purple }
+                """);
+        Mob mob = spawn("boss");
+        FakePlayer near = game.addPlayer(SPOT.add(4, 0, 0));
+        FakePlayer far = game.addPlayer(SPOT.add(-14, 0, 0));
+        game.ticks(3);
+        ServerBossEvent bar = game.call(level -> BossBars.of(mob));
+        game.run(level -> {
+            assertEquals("The Boss", bar.getName().getString());
+            assertTrue(bar.getPlayers().contains(near));
+            assertFalse(bar.getPlayers().contains(far));
+            assertEquals(1, bar.getProgress());
+            mob.hurt(level.damageSources().generic(), 25);
+        });
+        game.ticks(3);
+        assertEquals(0.75f, bar.getProgress());
+
+        game.run(level -> near.setPos(SPOT.add(0, 200, 0)));
+        game.ticks(3);
+        assertTrue(bar.getPlayers().isEmpty(), "the player left");
+
+        game.run(level -> {
+            near.setPos(SPOT.add(4, 0, 0));
+            mob.kill();
+        });
+        game.ticks(3);
+        assertEquals(0, bar.getProgress());
+        assertTrue(bar.getPlayers().contains(near), "still falling over");
+        game.ticks(30);
+        assertTrue(bar.getPlayers().isEmpty(), "gone with the mob");
+        assertNull(game.call(level -> BossBars.of(mob)));
     }
 }

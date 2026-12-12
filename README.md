@@ -3,9 +3,9 @@
 Make your own mobs in simple text files: stats, gear, skills, drops and Blockbench models.
 No Java needed to add a mob.
 
-**What works now (milestone 1):** custom mobs, skills, drops, Blockbench models and the `/mobwright` commands.
-**Planned:** spawners, boss bars and a link to the MagicSpells mod; then NPCs with an in-game editor, skins and
-dialogs; then factions and roles; then quests.
+**What works now:** custom mobs, skills, drops, Blockbench models, boss bars, spawners, and mobs that cast spells from
+the MagicSpells mod.
+**Planned:** NPCs with an in-game editor, skins and dialogs; then factions and roles; then quests.
 
 ---
 
@@ -26,25 +26,32 @@ You need cheats on (or to be an admin on a server).
 |---|---|
 | `/mobwright spawn <mob> [amount] [x y z]` | Spawns a mob where you stand, or at a position |
 | `/mobwright list` | Shows all mobs. Click one to fill in the spawn command |
-| `/mobwright reload` | Reads the mob files again and shows any mistakes, with line numbers |
+| `/mobwright reload` | Reads the files again and shows any mistakes, with line numbers |
+| `/mobwright spawner place <spawner> [x y z]` | Puts an invisible spawner where you stand, or at a position |
+| `/mobwright spawner remove` | Removes the closest spawner, up to 16 blocks away |
+| `/mobwright spawner list` | Shows all spawners in this world. Click one to fill in a teleport command |
 
 ## 3. Where the files are
 
-The first start creates this folder with four example mobs in it:
+The first start creates this folder with examples in it:
 
 ```
 run/config/mobwright/mobs/      ← mob files, ending in .yml
+run/config/mobwright/spawners/  ← spawner files, also .yml
 run/config/mobwright/models/    ← Blockbench models
 ```
 
 In a normal Minecraft install it's `.minecraft/config/mobwright/`. You can make as many `.yml` files as you like.
 
-After changing a **mob file**, type `/mobwright reload`. After changing a **model**, press **F3+T**.
+> **Started the mod before spawners existed?** Your `mobs/examples.yml` is still the old one, because the mod never
+> changes files you may have edited. Delete the `mobs` folder to get the new examples.
+
+After changing a **mob or spawner file**, type `/mobwright reload`. After changing a **model**, press **F3+T**.
 
 If a mob has a mistake in it, you get a message like this, and the old version of that mob stays in use:
 
 ```
-goblins.yml line 4 (goblin): there is no option 'helth' here. Did you mean 'health'?
+mobs/goblins.yml line 4 (goblin): there is no option 'helth' here. Did you mean 'health'?
 ```
 
 ## 4. A mob, step by step
@@ -89,6 +96,11 @@ Only `base` is required.
 | `xp` | Like `10` or `5-15`. Only when a player was involved in the kill, as usual |
 | `drops` | Replaces the normal drops. Each has `item`, `amount` and `chance` |
 | `keep-normal-drops` | `true` gives the normal drops as well |
+| `boss-bar` | `true`, or the options below |
+
+**Boss bar:** `boss-bar: { title: "&cThe Boss", color: red, segments: 10, range: 32, darken-sky: true }`. You can leave out
+any of them. The title is normally the mob's name. Colors are pink, blue, red, green, yellow, purple and white.
+`segments` can be 1, 6, 10, 12 or 20. Players within `range` blocks see the bar.
 
 ### Skills
 
@@ -141,6 +153,7 @@ A single action can have its own target, which then counts instead of the skill'
 | Throw up in the air | `launch: 0.6` | `strength` |
 | Potion effect | `effect: poison` | `id`, `seconds` (5), `level` (1), `particles` (true) |
 | Chat message | `message: "&cRun, {player}!"` | `text`. `{mob}` and `{player}` are filled in |
+| Cast a MagicSpells spell | `cast-spell: fireball` | `spell`, `power` (1). See "Spells" below |
 | Summon mobs | `summon: goblin` | `mob` (yours or a normal one), `amount` (1), `radius` (2), `max-nearby` (10) |
 | Particles | `particles: flame` | `id`, `amount` (20), `spread` (0.5), `speed` (0.02) |
 | Sound | `sound: entity.blaze.death` | `id`, `volume` (1), `pitch` (1) |
@@ -152,7 +165,56 @@ A single action can have its own target, which then counts instead of the skill'
 Numbers in brackets are used when you leave the option out. The last six actions before `wait` happen at the mob itself
 if you don't give a target.
 
-## 5. Blockbench models
+### Spells from the MagicSpells mod
+
+If MagicSpellsNeo is installed too, mobs can cast any spell from its files:
+
+```yaml
+    - when: timer
+      every: 6
+      target: target          # the one it's fighting
+      do:
+        - cast-spell: fireball
+```
+
+- The mob turns to its target and then casts like a player would. Spells that work around the caster, like a shockwave,
+  happen around the mob. For healing or protecting itself, use `target: self`.
+- Mobs don't need mana, and the spell's own cooldown doesn't count for them. Use `cooldown` or `every` in the skill.
+- With `when: attack`, always add a `cooldown`. A spell that flies and hits something counts as an attack too, so without
+  one it would keep casting.
+- A few spells only make sense for players, such as ones that open a menu. They do nothing.
+- Without MagicSpellsNeo everything else still works, and `/mobwright reload` tells you which lines are skipped.
+
+## 5. Spawners
+
+Describe a kind of spawner in `config/mobwright/spawners/`, type `/mobwright reload`, stand where you want it and type
+`/mobwright spawner place goblin_camp`.
+
+```yaml
+goblin_camp:
+  mob: goblin
+  every: 20
+  amount: 1-2
+  max-alive: 4
+```
+
+| Option | Meaning |
+|---|---|
+| `mob` | One of your mobs or a normal one |
+| `mobs` | Use this instead for a mix: `{ goblin: 3, zombie: 1 }` gives three goblins for every zombie |
+| `every` | Seconds between spawns (30) |
+| `amount` | How many at a time (1) |
+| `max-alive` | How many can be alive at once (1) |
+| `radius` | How far from the spawner they appear, in blocks (3) |
+| `players-within` | It only works while a player is this close (32) |
+| `time` | `night` or `day`. Leave it out for always |
+
+- The wait only counts while there's room for another mob. With `max-alive: 1` and `every: 600`, a boss comes back ten
+  minutes **after it was killed**.
+- The file says what a spawner does. Where spawners stand is saved in each world, so two worlds can use the same files.
+- Give bosses `despawn: false`. Otherwise the game may remove them when nobody is near, and the spawner makes a new one.
+
+## 6. Blockbench models
 
 1. In Blockbench, make a **Bedrock Entity** model (or a *GeckoLib Animated Model*, if you have that plugin).
 2. Export these files into `config/mobwright/models/`, all with the same name:
@@ -182,18 +244,19 @@ Good to know:
 - Held items and armor don't show on a custom model yet.
 - The ender dragon can't have a custom model.
 
-## 6. Sharing the mod
+## 7. Sharing the mod
 
 `gradlew.bat build` makes `build/libs/mobwright-0.1.0.jar`. Players need that file **and**
 [GeckoLib](https://modrinth.com/mod/geckolib) for NeoForge 1.21.1, version 4.8 or newer.
 
 There's no license yet, which means "all rights reserved". Pick one before you publish the code.
 
-## 7. For when you look at the code
+## 8. For when you look at the code
 
 Start with `MobwrightMod.java`: the comment at the top says what each folder is for.
 To add a new skill action, look at the top of `skill/Actions.java`. It's one line in a list plus one small method.
 
 - `gradlew.bat test` runs the automated tests. They start a small Minecraft server in memory and spawn mobs in it.
 - `gradlew.bat runVisualCheck` starts the real game, plays through the example mobs by itself and saves pictures in
-  `run/visual-check/screenshots`.
+  `run/visual-check/screenshots`. If the MagicSpellsNeo project is next to this one and has been built, it also tries
+  some spells.

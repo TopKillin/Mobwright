@@ -61,7 +61,7 @@ public final class ConfigNode {
 
     /** Reads a whole file. Returns null (and notes the problem) if it isn't valid YAML. Empty files give an empty map. */
     @Nullable
-    public static ConfigNode parseFile(String file, String text, Problems problems) {
+    public static ConfigNode parseFile(String file, String text, String kind, Problems problems) {
         Node root;
         try {
             root = new Yaml(new SafeConstructor(new LoaderOptions())).compose(new StringReader(text));
@@ -76,7 +76,7 @@ public final class ConfigNode {
         if (root == null) return new ConfigNode(problems, file, "", 0, new LinkedHashMap<>(), null, null, false);
         ConfigNode node = wrap(root, problems, file, "", new ArrayList<>());
         if (node == null || node.map == null) {
-            problems.error(file, 1, "", "the file should be a list of mobs, each starting with its id, like 'my_mob:'");
+            problems.error(file, 1, "", "the file should be a list of " + kind + "s, each starting with its id, like 'my_" + kind + ":'");
             return null;
         }
         return node;

@@ -34,8 +34,11 @@ public final class MobEvents {
 
     // ------------------------------------------------------------------ loading
 
-    /** Before any chunk loads, so mobs saved in the world find their definition right away. */
-    @SubscribeEvent
+    /**
+     * Before any chunk loads, so mobs saved in the world find their definition right away.
+     * Last in line, so MagicSpells has loaded its spells by the time we check cast-spell.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     static void onServerAboutToStart(ServerAboutToStartEvent event) {
         Mobs.reload(event.getServer());
     }
@@ -51,7 +54,7 @@ public final class MobEvents {
         int problems = Mobs.lastLoad().problems().size();
         if (problems > 0 && event.getEntity() instanceof ServerPlayer player && player.hasPermissions(2)) {
             player.sendSystemMessage(Component.literal("Mobwright found " + problems + (problems == 1 ? " problem" : " problems")
-                    + " in your mob files. Type /mobwright reload to see what's wrong.").withStyle(ChatFormatting.YELLOW));
+                    + " in your files. Type /mobwright reload to see what's wrong.").withStyle(ChatFormatting.YELLOW));
         }
     }
 
@@ -70,6 +73,7 @@ public final class MobEvents {
         MobDefinition definition = Mobs.definitionOf(mob);
         if (definition == null) return;
         if (definition.fireProof()) mob.clearFire();
+        if (definition.bossBar() != null) BossBars.track(mob, definition.bossBar());
         SkillRunner.tickTimers(mob, definition);
     }
 

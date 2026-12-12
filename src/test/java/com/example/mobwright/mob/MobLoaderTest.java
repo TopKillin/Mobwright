@@ -1,7 +1,6 @@
 package com.example.mobwright.mob;
 
 import com.example.mobwright.config.Problems;
-import com.example.mobwright.model.ModelFiles;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.EntityType;
@@ -17,7 +16,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -34,13 +33,17 @@ class MobLoaderTest {
     }
 
     private MobLoader.Result load(String yaml) throws Exception {
-        return load(yaml, Map.of());
+        return load(yaml, MobLoader.Result.EMPTY);
     }
 
-    private MobLoader.Result load(String yaml, Map<String, MobDefinition> previous) throws Exception {
-        Files.createDirectories(folder.resolve("mobs"));
-        Files.writeString(folder.resolve("mobs/test.yml"), yaml);
-        return MobLoader.load(folder.resolve("mobs"), registries, ModelFiles.scan(folder.resolve("models")), previous);
+    private MobLoader.Result load(String yaml, MobLoader.Result previous) throws Exception {
+        return loadFile("mobs/test.yml", yaml, previous);
+    }
+
+    private MobLoader.Result loadFile(String file, String yaml, MobLoader.Result previous) throws Exception {
+        Files.createDirectories(folder.resolve(file).getParent());
+        Files.writeString(folder.resolve(file), yaml);
+        return MobLoader.load(folder, registries, previous);
     }
 
     /** Loads a broken file and checks that exactly one problem is reported, with this line and text. */
@@ -54,16 +57,18 @@ class MobLoaderTest {
 
     @Test
     void shippedExamplesHaveNoProblems() throws Exception {
-        for (String file : List.of("mobs/examples.yml", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png")) {
+        for (String file : List.of("mobs/examples.yml", "spawners/examples.yml", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png")) {
             Files.createDirectories(folder.resolve(file).getParent());
             try (InputStream in = MobLoader.class.getResourceAsStream("/examples/" + file)) {
                 assertNotNull(in, file);
                 Files.copy(in, folder.resolve(file));
             }
         }
-        MobLoader.Result result = MobLoader.load(folder.resolve("mobs"), registries, ModelFiles.scan(folder.resolve("models")), Map.of());
+        MobLoader.Result result = MobLoader.load(folder, registries, MobLoader.Result.EMPTY);
         assertEquals(List.of(), result.problems());
-        assertEquals(java.util.Set.of("ember_brute", "frost_archer", "brood_mother", "broodling"), result.mobs().keySet());
+        assertEquals(Set.of("ember_brute", "frost_archer", "brood_mother", "broodling"), result.mobs().keySet());
+
+        assertEquals(Set.of("brute_lair", "spider_nest"), result.spawners().keySet());
 
         MobDefinition brute = result.mobs().get("ember_brute");
         assertEquals(EntityType.ZOMBIE, brute.base());
@@ -84,11 +89,16 @@ class MobLoaderTest {
         MobLoader.Result result = load(readme.substring(start, readme.indexOf("```", start)));
         assertEquals(List.of(), result.problems());
         assertTrue(result.mobs().containsKey("goblin"));
+
+        int spawner = readme.indexOf("```yaml\ngoblin_camp:") + "```yaml\n".length();
+        MobLoader.Result camp = loadFile("spawners/test.yml", readme.substring(spawner, readme.indexOf("```", spawner)), result);
+        assertEquals(List.of(), camp.problems());
+        assertTrue(camp.spawners().containsKey("goblin_camp"));
     }
 
     @Test
     void explainsTypos() throws Exception {
-        assertProblem("a:\n  base: zombie\n  helth: 20\n", 3, "test.yml line 3", "helth", "Did you mean 'health'?");
+        assertProblem("a:\n  base: zombie\n  helth: 20\n", 3, "mobs/test.yml line 3", "helth", "Did you mean 'health'?");
         assertProblem("a:\n  base: zombee\n", 2, "no mob called 'zombee'", "zombie");
         assertProblem("a:\n  base: zombie\n  equipment: { hand: iron_ax }\n", 3, "iron_axe");
         assertProblem("a:\n  base: zombie\n  skills:\n    - when: hit\n      target: self\n      do:\n        - heal: 1\n", 4, "skills #1", "spawn, attack, hurt, death, timer");
@@ -145,16 +155,16 @@ class MobLoaderTest {
         MobLoader.Result good = load("a:\n  base: zombie\nb:\n  base: cow\n");
         assertEquals(2, good.mobs().size());
 
-        MobLoader.Result broken = load("a:\n  base: zombeee\nb:\n  base: pig\n", good.mobs());
+        MobLoader.Result broken = load("a:\n  base: zombeee\nb:\n  base: pig\n", good);
         assertEquals(EntityType.ZOMBIE, broken.mobs().get("a").base());
         assertEquals(EntityType.PIG, broken.mobs().get("b").base());
         assertEquals(List.of("a"), broken.keptOld());
 
-        MobLoader.Result unreadable = load("a:\n\tbase: zombie\n", good.mobs());
+        MobLoader.Result unreadable = load("a:\n\tbase: zombie\n", good);
         assertEquals(2, unreadable.mobs().size());
 
-        MobLoader.Result deleted = load("b:\n  base: cow\n", good.mobs());
-        assertEquals(java.util.Set.of("b"), deleted.mobs().keySet());
+        MobLoader.Result deleted = load("b:\n  base: cow\n", good);
+        assertEquals(Set.of("b"), deleted.mobs().keySet());
     }
 
     @Test
@@ -163,6 +173,40 @@ class MobLoaderTest {
         Files.writeString(folder.resolve("mobs/another.yml"), "a:\n  base: cow\n");
         MobLoader.Result result = load("a:\n  base: zombie\n");
         assertEquals(EntityType.COW, result.mobs().get("a").base());
-        assertTrue(result.problems().get(0).toString().contains("already a mob called 'a' in another.yml"));
+        assertTrue(result.problems().get(0).toString().contains("already a mob called 'a' in mobs/another.yml"));
+    }
+
+    @Test
+    void explainsBossBarMistakes() throws Exception {
+        assertProblem("a:\n  base: zombie\n  boss-bar: { color: rad }\n", 3, "Did you mean 'red'?");
+        assertProblem("a:\n  base: zombie\n  boss-bar: { segments: 7 }\n", 3, "1, 6, 10, 12 or 20");
+        assertProblem("a:\n  base: zombie\n  boss-bar: maybe\n", 3, "true or false");
+        assertNull(load("a:\n  base: zombie\n  boss-bar: false\n").mobs().get("a").bossBar());
+        assertNotNull(load("a:\n  base: zombie\n  boss-bar: true\n").mobs().get("a").bossBar());
+    }
+
+    @Test
+    void explainsSpawnerMistakes() throws Exception {
+        assertSpawnerProblem("s:\n  mob: zombi\n", 2, "spawners/test.yml line 2", "no mob called 'zombi'");
+        assertSpawnerProblem("s:\n  every: 5\n", 2, "either 'mob: zombie' or");
+        assertSpawnerProblem("s:\n  mobs: [ zombie, skeleton ]\n", 2, "{ zombie: 3, skeleton: 1 }");
+        assertSpawnerProblem("s:\n  mob: zombie\n  max-alife: 3\n", 3, "Did you mean 'max-alive'?");
+        assertSpawnerProblem("s:\n  mob: zombie\n  time: midnight\n", 3, "day or night");
+    }
+
+    private void assertSpawnerProblem(String yaml, int line, String... words) throws Exception {
+        List<Problems.Problem> problems = loadFile("spawners/test.yml", yaml, MobLoader.Result.EMPTY).problems();
+        assertEquals(1, problems.size(), problems::toString);
+        assertEquals(line, problems.get(0).line(), problems::toString);
+        for (String word : words) assertTrue(problems.get(0).toString().contains(word), problems::toString);
+    }
+
+    /** The tests run without MagicSpells, like most players will. */
+    @Test
+    void castSpellOnlyWarnsWithoutMagicSpells() throws Exception {
+        MobLoader.Result result = load("a:\n  base: zombie\n  skills:\n    - when: attack\n      target: target\n      do:\n        - cast-spell: fireball\n");
+        assertTrue(result.mobs().containsKey("a"));
+        assertEquals(1, result.problems().size());
+        assertTrue(result.problems().get(0).toString().contains("without the MagicSpells mod"));
     }
 }

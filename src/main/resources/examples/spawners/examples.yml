@@ -1,0 +1,18 @@
+# Kinds of spawners. Stand where you want one and type /mobwright spawner place <name>.
+# You can place the same kind as often as you like. Changes here count for all of them after /mobwright reload.
+
+# One boss that comes back a minute after it was killed.
+brute_lair:
+  mob: ember_brute
+  every: 60                   # seconds. Only counts while there is room for another one
+  max-alive: 1
+
+# A busy nest with two kinds of spiders, only at night.
+spider_nest:
+  mobs: { broodling: 4, brood_mother: 1 }   # four broodlings for every Brood Mother
+  every: 15
+  amount: 1-2                 # how many at a time
+  max-alive: 5
+  radius: 6                   # how far from the spawner they appear
+  players-within: 24          # sleeps unless a player is this close
+  time: night

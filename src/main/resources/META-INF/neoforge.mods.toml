@@ -30,3 +30,11 @@ type = "required"
 versionRange = "[4.8,5)"
 ordering = "AFTER"
 side = "BOTH"
+
+# Not needed, but if it's there, load it first so mobs can cast its spells.
+[[dependencies.${mod_id}]]
+modId = "magicspells"
+type = "optional"
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"

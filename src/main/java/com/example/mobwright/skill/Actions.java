@@ -4,6 +4,7 @@ import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Suggest;
 import com.example.mobwright.config.TextColors;
+import com.example.mobwright.link.MagicSpellsLink;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.network.PlayAnimationPayload;
 import net.minecraft.core.Holder;
@@ -51,6 +52,7 @@ public final class Actions {
         TYPES.put("launch", new Type("strength", true, Actions::launch));
         TYPES.put("effect", new Type("id", true, Actions::effect));
         TYPES.put("message", new Type("text", true, Actions::message));
+        TYPES.put("cast-spell", new Type("spell", true, Actions::castSpell));
         TYPES.put("summon", new Type("mob", false, Actions::summon));
         TYPES.put("particles", new Type("id", false, Actions::particles));
         TYPES.put("sound", new Type("id", false, Actions::sound));
@@ -170,6 +172,19 @@ public final class Actions {
     }
 
     @Nullable
+    private static Action castSpell(ConfigNode options, GameLookup lookup) {
+        String spell = options.requiredText("spell");
+        float power = (float) options.number("power", 1, 0, 1000);
+        if (spell == null) return null;
+        if (!MagicSpellsLink.isAvailable()) {
+            options.get("spell").warn("cast-spell does nothing without the MagicSpells mod");
+        } else if (!MagicSpellsLink.hasSpell(spell)) {
+            options.get("spell").warn("MagicSpells has no spell called '" + spell + "'." + Suggest.closest(spell, MagicSpellsLink.spellNames()));
+        }
+        return (context, target) -> MagicSpellsLink.cast(context.mob(), target, spell, power);
+    }
+
+    @Nullable
     private static Action summon(ConfigNode options, GameLookup lookup) {
         String mob = options.requiredText("mob");
         if (mob != null) lookup.addMobReference(options.get("mob"), mob);
@@ -180,7 +195,7 @@ public final class Actions {
         return mob == null ? null : (context, target) -> {
             int nearby = Mobs.countNearby(context.level(), mob, target.position(), 24);
             for (int i = nearby; i < Math.min(maxNearby, nearby + amount); i++) {
-                Vec3 spot = Mobs.findRoom(context.level(), target, radius);
+                Vec3 spot = Mobs.findRoom(context.level(), target.position(), radius, Mobs.sizeOf(mob));
                 Mobs.spawnAny(context.level(), mob, spot, context.mob().getRandom().nextFloat() * 360);
             }
         };

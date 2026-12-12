@@ -18,6 +18,7 @@ ember_brute:
   scale: 1.2                  # bigger body and bigger hitbox
   fire-proof: true            # also keeps it from burning in daylight
   despawn: false              # stays even when all players are far away
+  boss-bar: { color: red, segments: 10, range: 40 }   # or just: boss-bar: true
 
   skills:
     # Hits set you on fire.
@@ -39,6 +40,13 @@ ember_brute:
           target: { players-within: 5 }
         - launch: 0.6
           target: { players-within: 5 }
+
+    # With the MagicSpells mod installed, mobs can cast its spells. Remove the # signs to try it.
+    # - when: timer
+    #   every: 6
+    #   target: target
+    #   do:
+    #     - cast-spell: fireball
 
     - when: death
       target: self

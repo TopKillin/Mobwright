@@ -29,7 +29,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import java.util.List;
 import java.util.TreeMap;
 
-/** /mobwright spawn, list and reload. */
+/** /mobwright spawn, list and reload. The spawner part is in {@link SpawnerCommand}. */
 @EventBusSubscriber(modid = MobwrightMod.MODID)
 public final class MobwrightCommand {
     private static final int MAX_PROBLEMS_SHOWN = 10;
@@ -48,6 +48,7 @@ public final class MobwrightCommand {
                                         .then(Commands.argument("position", Vec3Argument.vec3())
                                                 .executes(context -> spawn(context, IntegerArgumentType.getInteger(context, "amount"),
                                                         Vec3Argument.getVec3(context, "position")))))))
+                .then(SpawnerCommand.build())
                 .then(Commands.literal("list").executes(MobwrightCommand::list))
                 .then(Commands.literal("reload").executes(MobwrightCommand::reload)));
     }
@@ -102,7 +103,9 @@ public final class MobwrightCommand {
         CommandSourceStack source = context.getSource();
         MobLoader.Result result = Mobs.reload(source.getServer());
         int count = result.mobs().size();
-        source.sendSuccess(() -> Component.literal("Loaded " + count + (count == 1 ? " mob." : " mobs.")
+        int spawners = result.spawners().size();
+        source.sendSuccess(() -> Component.literal("Loaded " + count + (count == 1 ? " mob and " : " mobs and ")
+                + spawners + (spawners == 1 ? " spawner." : " spawners.")
                 + " Changed a model? Press F3+T too.").withStyle(ChatFormatting.GREEN), true);
         List<Problems.Problem> problems = result.problems();
         for (Problems.Problem problem : problems.subList(0, Math.min(MAX_PROBLEMS_SHOWN, problems.size()))) {

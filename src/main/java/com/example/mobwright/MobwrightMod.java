@@ -19,8 +19,10 @@ import java.util.function.Consumer;
  *
  * Where things live:
  *  - config/   reading YAML files and describing mistakes in them
- *  - mob/      what a custom mob is, loading them, spawning them, their drops
+ *  - mob/      what a custom mob is, loading them, spawning them, their drops and boss bars
  *  - skill/    WHEN (Trigger), IF (Condition), WHO (Targeter), DO (Actions), and SkillRunner that runs it all
+ *  - spawner/  kinds of spawners, where they stand in the world, and making them work
+ *  - link/     working together with the MagicSpells mod
  *  - model/    finding Blockbench files
  *  - client/   showing Blockbench models (only used on the player's side)
  *  - command/  /mobwright
@@ -53,6 +55,7 @@ public class MobwrightMod {
     /** First start only: deleting an example keeps it deleted, because the folder still exists. */
     static void copyExamples(Path folder) {
         copyAll(folder.resolve("mobs"), "mobs/examples.yml");
+        copyAll(folder.resolve("spawners"), "spawners/examples.yml");
         copyAll(folder.resolve("models"), "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png");
     }
 
