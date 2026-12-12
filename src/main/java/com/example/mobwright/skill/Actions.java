@@ -6,6 +6,7 @@ import com.example.mobwright.config.Suggest;
 import com.example.mobwright.config.TextColors;
 import com.example.mobwright.faction.Faction;
 import com.example.mobwright.faction.Factions;
+import com.example.mobwright.item.CustomItems;
 import com.example.mobwright.link.MagicSpellsLink;
 import com.example.mobwright.mob.Minions;
 import com.example.mobwright.mob.MobData;
@@ -30,6 +31,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -91,6 +93,7 @@ public final class Actions {
         onMob("message", "text", Needs.TARGET, Actions::message);
         onMob("title", "text", Needs.TARGET, Actions::title);
         onMob("give", "item", Needs.TARGET, Actions::give);
+        onMob("take", "item", Needs.TARGET_OR_SELF, Actions::take);
         onMob("command", "run", Needs.TARGET, Actions::command);
         onMob("cast-spell", "spell", Needs.TARGET, Actions::castSpell);
         onMob("reputation", "amount", Needs.TARGET, Actions::reputation);
@@ -101,7 +104,7 @@ public final class Actions {
         onMob("equip", "equip", Needs.TARGET_OR_SELF, Actions::equip);
         onMob("vanish", "particles", Needs.TARGET_OR_SELF, Actions::vanish);
         // Also for places.
-        TYPES.put("projectile", new Type("particle", Needs.TARGET, Actions::projectile));
+        TYPES.put("projectile", new Type("particle", Needs.TARGET_OR_SELF, Actions::projectile));
         TYPES.put("leap", new Type("strength", Needs.TARGET, Actions::leap));
         TYPES.put("teleport", new Type("where", Needs.TARGET, Actions::teleport));
         TYPES.put("summon", new Type("mob", Needs.TARGET_OR_SELF, Actions::summon));
@@ -195,7 +198,9 @@ public final class Actions {
             // Normally something that was just hit can't be hurt again for half a second,
             // which would swallow the extra damage of a "when: attack" skill.
             target.invulnerableTime = 0;
-            target.hurt(context.level().damageSources().mobAttack(context.mob()), amount);
+            if (context.user() instanceof Player && target != context.user()) context.user().setLastHurtMob(target); // so its minions help
+            target.hurt(context.user() instanceof Player player ? context.level().damageSources().playerAttack(player)
+                    : context.level().damageSources().mobAttack(context.user()), amount);
         };
     }
 
@@ -212,8 +217,8 @@ public final class Actions {
     private static Action.OnMob knockback(ConfigNode options, GameLookup lookup) {
         double strength = options.requiredNumber("strength", 0, 20);
         return (context, target) -> {
-            if (target == context.mob()) return;
-            target.knockback(strength, context.mob().getX() - target.getX(), context.mob().getZ() - target.getZ());
+            if (target == context.user()) return;
+            target.knockback(strength, context.user().getX() - target.getX(), context.user().getZ() - target.getZ());
             target.hurtMarked = true; // tells players' games about the push
         };
     }
@@ -234,7 +239,7 @@ public final class Actions {
         int level = options.integer("level", 1, 1, 255);
         boolean particles = options.bool("particles", true);
         return effect == null ? null : (context, target) ->
-                target.addEffect(new MobEffectInstance(effect, ticks, level - 1, false, particles, true), context.mob());
+                target.addEffect(new MobEffectInstance(effect, ticks, level - 1, false, particles, true), context.user());
     }
 
     @Nullable
@@ -244,7 +249,7 @@ public final class Actions {
             if (target instanceof Player player) {
                 player.sendSystemMessage(TextColors.parse(text
                         .replace("{player}", player.getGameProfile().getName())
-                        .replace("{mob}", context.mob().getDisplayName().getString())));
+                        .replace("{mob}", context.user().getDisplayName().getString())));
             }
         };
     }
@@ -259,6 +264,18 @@ public final class Actions {
                 // Lands at the player's feet if there's no room.
                 ItemHandlerHelper.giveItemToPlayer(player, item.copyWithCount(Math.min(left, item.getMaxStackSize())));
             }
+        };
+    }
+
+    /** The opposite of give. An item can use itself up this way. */
+    @Nullable
+    private static Action.OnMob take(ConfigNode options, GameLookup lookup) {
+        ItemStack item = options.requiredText("item") == null ? null : lookup.item(options.get("item"));
+        int amount = options.integer("amount", 1, 1, 6400);
+        return item == null ? null : (context, target) -> {
+            if (!(target instanceof Player player) || player.hasInfiniteMaterials()) return;
+            player.getInventory().clearOrCountMatchingItems(CustomItems.like(item), amount, player.inventoryMenu.getCraftSlots());
+            player.containerMenu.broadcastChanges();
         };
     }
 
@@ -283,7 +300,7 @@ public final class Actions {
         } else if (!MagicSpellsLink.hasSpell(spell)) {
             options.get("spell").warn("MagicSpells has no spell called '" + spell + "'." + Suggest.closest(spell, MagicSpellsLink.spellNames()));
         }
-        return (context, target) -> MagicSpellsLink.cast(context.mob(), target, spell, power);
+        return (context, target) -> MagicSpellsLink.cast(context.user(), target, spell, power);
     }
 
     @Nullable
@@ -298,10 +315,11 @@ public final class Actions {
             int nearby = Mobs.countNearby(context.level(), mob, target.position(), 24);
             for (int i = nearby; i < Math.min(maxNearby, nearby + amount); i++) {
                 Vec3 spot = Mobs.findRoom(context.level(), target.position(), radius, Mobs.sizeOf(mob));
-                Mob minion = Mobs.spawnAny(context.level(), mob, spot, context.mob().getRandom().nextFloat() * 360);
+                Mob minion = Mobs.spawnAny(context.level(), mob, spot, context.user().getRandom().nextFloat() * 360);
                 if (minion == null) continue;
-                Minions.setMaster(minion, context.mob());
-                if (context.mob().getTarget() != null) minion.setTarget(context.mob().getTarget());
+                Minions.setMaster(minion, context.user());
+                LivingEntity opponent = Minions.opponentOf(context.user());
+                if (opponent != null) minion.setTarget(opponent);
             }
         };
     }
@@ -324,7 +342,7 @@ public final class Actions {
         float volume = (float) options.number("volume", 1, 0, 10);
         float pitch = (float) options.number("pitch", 1, 0.5, 2);
         return sound == null ? null : (context, target) -> context.level().playSound(null,
-                target.position().x, target.position().y, target.position().z, sound, context.mob().getSoundSource(), volume, pitch);
+                target.position().x, target.position().y, target.position().z, sound, context.user().getSoundSource(), volume, pitch);
     }
 
     private static Action explode(ConfigNode options, GameLookup lookup) {
@@ -333,7 +351,7 @@ public final class Actions {
         boolean breakBlocks = options.bool("break-blocks", false);
         // MOB respects the mobGriefing game rule.
         Level.ExplosionInteraction blocks = breakBlocks ? Level.ExplosionInteraction.MOB : Level.ExplosionInteraction.NONE;
-        return (context, target) -> context.level().explode(context.mob(),
+        return (context, target) -> context.level().explode(context.user(),
                 target.position().x, target.position().y + 0.1, target.position().z, power, fire, blocks);
     }
 
@@ -351,16 +369,17 @@ public final class Actions {
     @Nullable
     private static Action animation(ConfigNode options, GameLookup lookup) {
         String name = options.requiredText("name");
-        return name == null ? null : (context, target) -> PacketDistributor.sendToPlayersTrackingEntity(
-                context.mob(), new PlayAnimationPayload(context.mob().getId(), name));
+        return name == null ? null : (context, target) -> {
+            if (context.user() instanceof Mob mob) PacketDistributor.sendToPlayersTrackingEntity(mob, new PlayAnimationPayload(mob.getId(), name));
+        };
     }
 
     /** Towards the mob. */
     private static Action.OnMob pull(ConfigNode options, GameLookup lookup) {
         double strength = options.requiredNumber("strength", 0, 10);
         return (context, target) -> {
-            Vec3 way = context.mob().position().subtract(target.position());
-            if (target == context.mob() || way.lengthSqr() < 1) return;
+            Vec3 way = context.user().position().subtract(target.position());
+            if (target == context.user() || way.lengthSqr() < 1) return;
             target.setDeltaMovement(way.normalize().scale(strength).add(0, 0.15, 0));
             target.hurtMarked = true;
         };
@@ -394,14 +413,17 @@ public final class Actions {
         int amount = (int) options.requiredNumber("amount", -200, 200);
         String id = lookup.faction(options);
         return (context, target) -> {
-            Faction faction = id == null ? Factions.of(context.mob()) : Mobs.factions().get(id);
+            Faction faction = id == null ? Factions.of(context.user()) : Mobs.factions().get(id);
             if (faction != null && target instanceof ServerPlayer player) Factions.change(player, faction, amount);
         };
     }
 
     private static Action.OnMob threat(ConfigNode options, GameLookup lookup) {
         double amount = options.requiredNumber("amount", -100000, 100000);
-        return (context, target) -> Threat.add(context.mob(), target, amount);
+        return (context, target) -> {
+            if (context.user() instanceof Mob mob) Threat.add(mob, target, amount);
+            else if (target instanceof Mob mob) Threat.add(mob, context.user(), amount); // a player's taunt
+        };
     }
 
     private static Action.OnMob aura(ConfigNode options, GameLookup lookup) {
@@ -467,9 +489,10 @@ public final class Actions {
         double strength = options.requiredNumber("strength", 0, 5);
         double height = options.number("height", 0.4, 0, 3);
         return (context, target) -> {
-            Vec3 way = target.position().subtract(context.mob().position()).multiply(1, 0, 1);
-            context.mob().setDeltaMovement(way.normalize().scale(strength).add(0, height, 0));
-            context.mob().hasImpulse = true;
+            Vec3 way = target.position().subtract(context.user().position()).multiply(1, 0, 1);
+            context.user().setDeltaMovement(way.normalize().scale(strength).add(0, height, 0));
+            context.user().hasImpulse = true;
+            context.user().hurtMarked = true; // players move themselves, so their game has to know
         };
     }
 
@@ -479,7 +502,7 @@ public final class Actions {
         List<String> choices = List.of("near", "behind", "at");
         if (!choices.contains(where)) options.get("where").error("where must be near, behind or at." + Suggest.closest(where, choices));
         return (context, target) -> {
-            Mob mob = context.mob();
+            LivingEntity mob = context.user();
             if (target.entity() == mob) return;
             Vec3 spot = target.position();
             if (where.equals("near")) {
@@ -489,7 +512,7 @@ public final class Actions {
                 boolean free = context.level().noCollision(mob, mob.getDimensions(mob.getPose()).makeBoundingBox(behind).deflate(0.01));
                 spot = free ? behind : Mobs.findRoom(context.level(), spot, 2, mob.getDimensions(mob.getPose()));
             }
-            mob.getNavigation().stop();
+            if (mob instanceof Mob walker) walker.getNavigation().stop();
             mob.teleportTo(spot.x, spot.y, spot.z);
             if (target.entity() != null) mob.lookAt(EntityAnchorArgument.Anchor.EYES, target.entity().getEyePosition());
         };
@@ -516,14 +539,14 @@ public final class Actions {
         }
         if (ids.isEmpty()) options.error("which skills? Write it like - random-skill: [slam, fire_ring]");
         return ids.isEmpty() ? null : (Action.OnAll) (context, targets) ->
-                SkillRunner.use(context, ids.get(context.mob().getRandom().nextInt(ids.size())), targets);
+                SkillRunner.use(context, ids.get(context.user().getRandom().nextInt(ids.size())), targets);
     }
 
     @Nullable
     private static Action phase(ConfigNode options, GameLookup lookup) {
         String name = options.requiredText("name");
         return name == null ? null : (context, target) -> {
-            MobData data = Mobs.dataOf(context.mob());
+            MobData data = Mobs.dataOf(context.user());
             if (data != null) data.setPhase(name);
         };
     }
@@ -534,8 +557,8 @@ public final class Actions {
         String name = options.requiredText("name");
         double range = options.number("range", 16, 1, 128);
         return name == null ? null : (context, target) -> {
-            for (Mob other : context.level().getEntitiesOfClass(Mob.class, context.mob().getBoundingBox().inflate(range))) {
-                if (other != context.mob()) SkillRunner.signal(other, name, context.mob());
+            for (Mob other : context.level().getEntitiesOfClass(Mob.class, context.user().getBoundingBox().inflate(range))) {
+                if (other != context.user()) SkillRunner.signal(other, name, context.user());
             }
         };
     }

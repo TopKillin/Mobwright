@@ -10,10 +10,13 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.biome.Biome;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Something that has to be true for a skill to go off. */
 @FunctionalInterface
@@ -30,12 +33,12 @@ public interface Condition {
         List<Condition> conditions = new ArrayList<>();
         if (node.has("chance")) {
             double chance = node.chance("chance", 1);
-            conditions.add(context -> context.mob().getRandom().nextDouble() < chance);
+            conditions.add(context -> context.user().getRandom().nextDouble() < chance);
         }
         ConfigNode.Amount below = node.amount("health-below");
-        if (below != null) conditions.add(context -> context.mob().getHealth() < health(context.mob(), below));
+        if (below != null) conditions.add(context -> context.user().getHealth() < health(context.user(), below));
         ConfigNode.Amount above = node.amount("health-above");
-        if (above != null) conditions.add(context -> context.mob().getHealth() > health(context.mob(), above));
+        if (above != null) conditions.add(context -> context.user().getHealth() > health(context.user(), above));
         ConfigNode.Amount targetBelow = node.amount("target-health-below");
         if (targetBelow != null) conditions.add(context -> {
             LivingEntity target = Targeter.targetOf(context);
@@ -45,14 +48,14 @@ public interface Condition {
             double blocks = node.requiredNumber("target-within", 0, 128);
             conditions.add(context -> {
                 LivingEntity target = Targeter.targetOf(context);
-                return target != null && target.distanceTo(context.mob()) <= blocks;
+                return target != null && target.distanceTo(context.user()) <= blocks;
             });
         }
         if (node.has("target-beyond")) {
             double blocks = node.requiredNumber("target-beyond", 0, 128);
             conditions.add(context -> {
                 LivingEntity target = Targeter.targetOf(context);
-                return target != null && target.distanceTo(context.mob()) > blocks;
+                return target != null && target.distanceTo(context.user()) > blocks;
             });
         }
         if (node.has("players-nearby")) {
@@ -61,28 +64,34 @@ public interface Condition {
         }
         if (node.has("minions-below")) {
             int amount = node.integer("minions-below", 1, 1, 1000);
-            conditions.add(context -> Minions.of(context.mob()).size() < amount);
+            conditions.add(context -> Minions.of(context.user()).size() < amount);
         }
         if (node.has("phase")) {
             List<String> phases = new ArrayList<>();
             for (ConfigNode phase : node.items("phase")) phases.add(phase.asText());
             conditions.add(context -> {
-                MobData data = Mobs.dataOf(context.mob());
+                MobData data = Mobs.dataOf(context.user());
                 return data != null && phases.contains(data.phase());
             });
         }
         if (node.has("has-effect")) {
             Holder<MobEffect> effect = lookup.find(node.get("has-effect"), BuiltInRegistries.MOB_EFFECT, "effect");
-            if (effect != null) conditions.add(context -> context.mob().hasEffect(effect));
+            if (effect != null) conditions.add(context -> context.user().hasEffect(effect));
         }
-        flag(node, "fighting", conditions, context -> context.mob().getTarget() != null);
+        flag(node, "fighting", conditions, context -> Minions.opponentOf(context.user()) != null);
         flag(node, "sees-target", conditions, context -> {
             LivingEntity target = Targeter.targetOf(context);
-            return target != null && context.mob().hasLineOfSight(target);
+            return target != null && context.user().hasLineOfSight(target);
         });
-        flag(node, "on-fire", conditions, context -> context.mob().isOnFire());
-        flag(node, "in-water", conditions, context -> context.mob().isInWater());
+        flag(node, "on-fire", conditions, context -> context.user().isOnFire());
+        flag(node, "in-water", conditions, context -> context.user().isInWater());
         flag(node, "raining", conditions, context -> context.level().isRaining());
+        flag(node, "sneaking", conditions, context -> context.user().isCrouching());
+        flag(node, "by-player", conditions, context -> context.other() instanceof Player);
+        if (node.has("biome")) {
+            Predicate<Holder<Biome>> biomes = lookup.biomes(node, "biome");
+            conditions.add(context -> biomes.test(context.level().getBiome(context.user().blockPosition())));
+        }
         if (node.has("time")) {
             String time = node.text("time", "day");
             switch (time) {

@@ -26,7 +26,9 @@ public record SpawnerDefinition(String id, String file, List<Choice> mobs, int e
     public record Choice(String mob, double weight) {}
 
     /** Picks a mob. One with weight 3 comes three times as often as one with weight 1. */
-    public String pick(RandomSource random) {
+    public String pick(RandomSource random) { return pick(mobs, random); }
+
+    public static String pick(List<Choice> mobs, RandomSource random) {
         double roll = random.nextDouble() * mobs.stream().mapToDouble(Choice::weight).sum();
         for (Choice choice : mobs) {
             roll -= choice.weight();
@@ -35,11 +37,11 @@ public record SpawnerDefinition(String id, String file, List<Choice> mobs, int e
         return mobs.getLast().mob();
     }
 
-    /** Problems are noted on the node, and then the result must not be used. */
-    public static SpawnerDefinition parse(String id, ConfigNode node, GameLookup lookup) {
+    /** Reads {@code mob} or {@code mobs}. */
+    public static List<Choice> parseMobs(ConfigNode node, GameLookup lookup, String what) {
         List<Choice> mobs = new ArrayList<>();
         if (!node.isMap()) {
-            node.error("a spawner needs options under it, like 'mob: zombie'");
+            node.error(what + " needs options under it, like 'mob: zombie'");
         } else if (node.has("mob") == node.has("mobs")) {
             node.error("write either 'mob: zombie' or 'mobs: { zombie: 3, skeleton: 1 }'");
         } else if (node.has("mob")) {
@@ -56,7 +58,12 @@ public record SpawnerDefinition(String id, String file, List<Choice> mobs, int e
                 lookup.addMobReference(choices.get(mob), mob);
             }
         }
+        return List.copyOf(mobs);
+    }
 
+    /** Reads {@code time}: TRUE for night, FALSE for day, null if it isn't there. */
+    @Nullable
+    public static Boolean parseNight(ConfigNode node) {
         Boolean night = null;
         String time = node.text("time", null);
         if (time != null) {
@@ -66,10 +73,16 @@ public record SpawnerDefinition(String id, String file, List<Choice> mobs, int e
                 default -> node.get("time").error("time must be day or night." + Suggest.closest(time, List.of("day", "night")));
             }
         }
+        return night;
+    }
+
+    /** Problems are noted on the node, and then the result must not be used. */
+    public static SpawnerDefinition parse(String id, ConfigNode node, GameLookup lookup) {
+        List<Choice> mobs = parseMobs(node, lookup, "a spawner");
         int every = (int) Math.round(node.number("every", 30, 0.5, 604800) * 20);
-        SpawnerDefinition definition = new SpawnerDefinition(id, node.file(), List.copyOf(mobs), every,
+        SpawnerDefinition definition = new SpawnerDefinition(id, node.file(), mobs, every,
                 node.range("amount", 1, 1, 50), node.integer("max-alive", 1, 1, 200),
-                node.number("radius", 3, 0, 32), node.number("players-within", 32, 1, 128), night);
+                node.number("radius", 3, 0, 32), node.number("players-within", 32, 1, 128), parseNight(node));
         node.finish();
         return definition;
     }

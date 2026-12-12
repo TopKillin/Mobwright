@@ -3,7 +3,6 @@ package com.example.mobwright.link;
 import com.example.mobwright.MobwrightMod;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Mob;
 import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
@@ -84,8 +83,8 @@ public final class MagicSpellsLink {
         return names;
     }
 
-    /** Does nothing if MagicSpells or the spell isn't there. Mobs don't pay mana and have no spell cooldowns. */
-    public static void cast(Mob caster, LivingEntity target, String spellName, float power) {
+    /** Does nothing if MagicSpells or the spell isn't there. It costs no mana, and the spell's own cooldown doesn't count. */
+    public static void cast(LivingEntity caster, LivingEntity target, String spellName, float power) {
         Object spell = INSTANCE == null ? null : call(INSTANCE.findSpell, null, spellName);
         if (spell == null) return;
         // Projectiles and beams fly where the caster looks.

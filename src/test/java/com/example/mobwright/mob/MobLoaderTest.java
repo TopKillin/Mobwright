@@ -57,7 +57,7 @@ class MobLoaderTest {
 
     @Test
     void shippedExamplesHaveNoProblems() throws Exception {
-        for (String file : List.of("mobs/examples.yml", "spawners/examples.yml", "skills/examples.yml", "factions/examples.yml", "npcs/old_tom.yml", "npcs/village.yml", "skins/old_tom.png", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png")) {
+        for (String file : List.of("mobs/examples.yml", "items/examples.yml", "drops/examples.yml", "natural-spawns/examples.yml", "spawners/examples.yml", "skills/examples.yml", "factions/examples.yml", "npcs/old_tom.yml", "npcs/village.yml", "skins/old_tom.png", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png")) {
             Files.createDirectories(folder.resolve(file).getParent());
             try (InputStream in = MobLoader.class.getResourceAsStream("/examples/" + file)) {
                 assertNotNull(in, file);
@@ -66,7 +66,7 @@ class MobLoaderTest {
         }
         MobLoader.Result result = MobLoader.load(folder, registries, MobLoader.Result.EMPTY);
         assertEquals(List.of(), result.problems());
-        assertEquals(Set.of("ember_brute", "frost_archer", "brood_mother", "broodling", "bandit", "bandit_chief", "grumpy_cow"), result.mobs().keySet());
+        assertEquals(Set.of("ember_brute", "frost_archer", "brood_mother", "broodling", "bandit", "bandit_chief", "grumpy_cow", "helper_wolf"), result.mobs().keySet());
 
         assertEquals(Set.of("brute_lair", "spider_nest"), result.spawners().keySet());
         assertEquals(Set.of("start", "about", "advice"), result.npcs().get("old_tom").dialog().pages().keySet());
@@ -76,9 +76,9 @@ class MobLoaderTest {
         assertEquals("Ember Brute", brute.name().getString());
         assertEquals(5, brute.skills().size());
         assertFalse(brute.keepNormalDrops());
-        assertEquals(1, brute.drops().get(0).amount().min());
-        assertEquals(3, brute.drops().get(0).amount().max());
-        assertEquals(0.5, brute.drops().get(0).chance());
+        assertEquals(1, brute.drops().drops().get(0).amount().min());
+        assertEquals(3, brute.drops().drops().get(0).amount().max());
+        assertEquals(0.5, brute.drops().drops().get(0).chance());
         assertTrue(result.mobs().get("frost_archer").equipment().get(EquipmentSlot.MAINHAND).is(Items.BOW));
     }
 
@@ -113,6 +113,17 @@ class MobLoaderTest {
         Files.delete(folder.resolve("spawners/test.yml")); // its goblin is gone
         MobLoader.Result all = MobLoader.load(folder, registries, MobLoader.Result.EMPTY);
         assertEquals(List.of(), all.problems());
+
+        Files.writeString(folder.resolve("mobs/goblin.yml"), readme.substring(start, readme.indexOf("```", start)));
+        for (String[] block : new String[][]{{"goblin_pack", "natural-spawns"}, {"goblins_for_zombies", "natural-spawns"}, {"thunder_axe", "items"}, {"goblin_loot", "drops"}}) {
+            int from = readme.indexOf("```yaml\n" + block[0] + ":") + "```yaml\n".length();
+            Files.createDirectories(folder.resolve(block[1]));
+            Files.writeString(folder.resolve(block[1] + "/" + block[0] + ".yml"), readme.substring(from, readme.indexOf("```", from)));
+        }
+        MobLoader.Result items = MobLoader.load(folder, registries, MobLoader.Result.EMPTY);
+        assertEquals(List.of(), items.problems());
+        assertEquals(2, items.spawnRules().size());
+        Files.delete(folder.resolve("mobs/goblin.yml"));
         assertEquals(Set.of("frost_king", "wolf_rider"), all.mobs().keySet());
         assertEquals(Set.of("town", "bandits"), all.factions().keySet());
     }

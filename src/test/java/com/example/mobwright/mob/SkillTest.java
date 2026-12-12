@@ -350,7 +350,7 @@ class SkillTest {
         assertProblem("skills: [ { when: signal, do: [ animation: a ] } ]", "'signal' is missing");
         assertProblem("skills: [ { when: spawn, do: [ skill: nothing ] } ]", "no skill called 'nothing'");
         assertProblem("skills: [ { when: spawn, target: { ring: 3, limit: 2, pick: best }, do: [ heal: 1 ] } ]", "pick must be one of");
-        assertProblem("skills: [ { when: spawn, do: [ projectile: flame ] } ]", "Add a target");
+        assertProblem("skills: [ { when: spawn, do: [ damage: 3 ] } ]", "Add a target");
         assertProblem("faction: nobody", "no faction called 'nobody'");
     }
 

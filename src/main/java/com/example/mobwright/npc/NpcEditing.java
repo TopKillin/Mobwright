@@ -9,6 +9,7 @@ import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.model.SkinFiles;
 import com.example.mobwright.network.EditorPayloads;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -20,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -90,7 +92,9 @@ public final class NpcEditing {
             Problems problems = new Problems();
             ConfigNode node = ConfigNode.parseFile("", entry, "npc", problems);
             if (node != null && node.get(id) != null) {
-                NpcDefinition.parse(id, node.get(id), new GameLookup(registries), SkinFiles.scan(folder.resolve("skins")));
+                Map<String, ItemStack> items = new HashMap<>();
+                Mobs.items().forEach((itemId, item) -> items.put(itemId, item.stack()));
+                NpcDefinition.parse(id, node.get(id), new GameLookup(registries, items), SkinFiles.scan(folder.resolve("skins")));
             }
             if (problems.errorCount() > 0) {
                 return problems.all().stream().filter(Problems.Problem::blocking).map(problem -> describe(id, problem)).toList();

@@ -5,6 +5,7 @@ import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Suggest;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -44,9 +45,30 @@ public record Skill(String key, @Nullable Trigger trigger, int every, @Nullable 
         return new Shared(node.file(), parseRest("shared/" + id, node, lookup, null, 0, null, true));
     }
 
+    /** Reads the {@code skills} list of a mob. */
+    public static List<Skill> parseForMob(ConfigNode mob, GameLookup lookup) { return parseAll(mob, lookup, "", Trigger.FOR_MOBS); }
+
+    /** Reads the {@code skills} list of an item. */
+    public static List<Skill> parseForItem(String id, ConfigNode item, GameLookup lookup) {
+        for (ConfigNode skill : item.items("skills")) {
+            if (skill.has("once")) skill.get("once").error("'once' only works for mobs. Use a cooldown instead");
+        }
+        return parseAll(item, lookup, "item/" + id + "/", Trigger.FOR_ITEMS);
+    }
+
+    private static List<Skill> parseAll(ConfigNode owner, GameLookup lookup, String keyStart, List<Trigger> allowed) {
+        List<Skill> skills = new ArrayList<>();
+        int number = 0;
+        for (ConfigNode item : owner.items("skills")) {
+            Skill skill = parse(keyStart, ++number, item, lookup, allowed);
+            if (skill != null) skills.add(skill);
+        }
+        return List.copyOf(skills);
+    }
+
     /** Reads one entry under {@code skills:}. Problems are noted, and then the result must not be used. */
     @Nullable
-    public static Skill parse(int number, ConfigNode node, GameLookup lookup) {
+    private static Skill parse(String keyStart, int number, ConfigNode node, GameLookup lookup, List<Trigger> allowed) {
         if (!node.isMap()) {
             node.error("a skill starts with 'when:', like - when: hurt");
             return null;
@@ -54,10 +76,10 @@ public record Skill(String key, @Nullable Trigger trigger, int every, @Nullable 
         Trigger trigger = null;
         String when = node.requiredText("when");
         if (when != null) {
-            int index = Trigger.ids().indexOf(when);
-            if (index >= 0) trigger = Trigger.values()[index];
+            int index = Trigger.ids(allowed).indexOf(when);
+            if (index >= 0) trigger = allowed.get(index);
             else node.error("'" + when + "' isn't something a skill can wait for. Use one of "
-                    + String.join(", ", Trigger.ids()) + "." + Suggest.closest(when, Trigger.ids()));
+                    + String.join(", ", Trigger.ids(allowed)) + "." + Suggest.closest(when, Trigger.ids(allowed)));
         }
 
         int every = 0;
@@ -70,7 +92,7 @@ public record Skill(String key, @Nullable Trigger trigger, int every, @Nullable 
         if (trigger == Trigger.SIGNAL) signal = node.requiredText("signal");
         else if (node.has("signal") && trigger != null) node.error("'signal' only works with when: signal");
 
-        Skill skill = parseRest(when + "#" + number, node, lookup, trigger, every, signal, false);
+        Skill skill = parseRest(keyStart + when + "#" + number, node, lookup, trigger, every, signal, false);
         return trigger == null ? null : skill;
     }
 
@@ -78,11 +100,14 @@ public record Skill(String key, @Nullable Trigger trigger, int every, @Nullable 
                                    @Nullable String signal, boolean shared) {
         List<Condition> conditions = Condition.parseAll(node.get("if"), lookup);
         ConfigNode targetNode = node.get("target");
-        Targeter target = targetNode == null ? null : Targeter.parse(targetNode);
-        int cooldown = ticks(node.number("cooldown", 0, 0, 86400));
+        // Food is always for whoever eats it.
+        boolean forEater = targetNode == null && trigger == Trigger.CONSUME;
+        Targeter target = forEater ? Targeter.SELF : targetNode == null ? null : Targeter.parse(targetNode);
+        // While the button is held down, the game clicks five times a second.
+        int cooldown = ticks(node.number("cooldown", trigger == Trigger.USE ? 0.5 : 0, 0, 86400));
 
         // A shared skill without a target gets the one of the skill that uses it.
-        List<Step> steps = Actions.parseSteps(node, "do", lookup, shared || targetNode != null);
+        List<Step> steps = Actions.parseSteps(node, "do", lookup, shared || target != null || targetNode != null);
         if (node.items("do").isEmpty()) node.error("this skill does nothing. Add actions under 'do:'");
         boolean once = node.bool("once", false);
         node.finish();

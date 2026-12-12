@@ -3,6 +3,7 @@ package com.example.mobwright.npc;
 import com.example.mobwright.ModAttachments;
 import com.example.mobwright.ModEntities;
 import com.example.mobwright.faction.Factions;
+import com.example.mobwright.item.CustomItems;
 import com.example.mobwright.mob.Mobs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -241,6 +242,8 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
 
     boolean isHired() { return bossId != null; }
 
+    public boolean isHiredBy(Player player) { return player.getUUID().equals(bossId); }
+
     /** The player who hired it. Null if nobody did, or while that player isn't in this world. */
     @Nullable
     ServerPlayer boss() {
@@ -255,7 +258,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         if (isHired()) return; // someone else was faster
         ItemStack price = job.price();
         if (price != null && !player.hasInfiniteMaterials()) {
-            Predicate<ItemStack> fits = item -> ItemStack.isSameItemSameComponents(item, price);
+            Predicate<ItemStack> fits = CustomItems.like(price);
             if (player.getInventory().clearOrCountMatchingItems(fits, 0, player.inventoryMenu.getCraftSlots()) < price.getCount()) {
                 player.displayClientMessage(Component.literal("You need " + price.getCount() + " ").append(price.getHoverName()), true);
                 return;

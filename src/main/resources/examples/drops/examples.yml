@@ -1,0 +1,16 @@
+# Lists of drops that several mobs can use. In a mob, write:   drops: [ { table: bandit_loot } ]
+
+# Without "pick", every line has its own chance.
+bandit_loot:
+  - { item: emerald, chance: 40%, looting: 10% }    # 10% more for every level of Looting
+  - { item: bread, amount: 1-2, chance: 30% }
+  - { table: treasure, chance: 5% }                 # a table can use another table
+
+# With "pick", it takes that many lines. One with weight 6 comes six times as often as one with weight 1.
+treasure:
+  pick: 1
+  drops:
+    - { item: gold_ingot, amount: 2-5, weight: 6 }
+    - { item: hunters_stew, weight: 3 }
+    - { item: wolf_whistle, weight: 2 }
+    - { item: diamond, weight: 1 }

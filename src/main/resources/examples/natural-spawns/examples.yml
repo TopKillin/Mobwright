@@ -1,0 +1,28 @@
+# Where and when mobs appear by themselves. Stand somewhere and type /mobwright spawning to see which of these work there.
+# Don't want them? Delete what's in this file, but keep the file. Then type /mobwright reload.
+
+# New mobs in the world, on top of the normal ones.
+bandit_ambush:
+  mob: bandit
+  every: 60                   # it tries once a minute for every player
+  chance: 10%
+  group: 2-3
+  max-nearby: 3
+  biomes: ["#is_forest", "#is_savanna"]   # a # means a whole group of biomes
+  where: surface
+  time: day
+  light: 0-15                 # monsters normally need darkness
+  distance-from-spawn: 200
+
+# Or turn some of the normal mobs into yours.
+frost_archers:
+  mob: frost_archer
+  replaces: [skeleton, stray]
+  chance: 20%
+  biomes: [snowy_plains, snowy_taiga, ice_spikes, grove, snowy_slopes]
+
+brood_mothers:
+  mob: brood_mother
+  replaces: spider
+  chance: 2%
+  where: underground

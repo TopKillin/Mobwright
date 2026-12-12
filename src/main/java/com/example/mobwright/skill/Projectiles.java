@@ -59,10 +59,10 @@ final class Projectiles {
 
     /** @param spread the angle between two of them, in degrees */
     static void shoot(SkillContext context, Kind kind, Target target, int amount, double spread) {
-        boolean atSelf = target.entity() == context.mob(); // then it flies where the mob looks
-        Vec3 from = context.mob().getEyePosition().subtract(0, 0.2, 0);
-        Vec3 aim = atSelf ? context.mob().getLookAngle() : target.middle().subtract(from);
-        if (aim.lengthSqr() < 1e-6) aim = context.mob().getLookAngle();
+        boolean atSelf = target.entity() == context.user(); // then it flies where the user looks
+        Vec3 from = context.user().getEyePosition().subtract(0, 0.2, 0);
+        Vec3 aim = atSelf ? context.user().getLookAngle() : target.middle().subtract(from);
+        if (aim.lengthSqr() < 1e-6) aim = context.user().getLookAngle();
         for (int i = 0; i < amount; i++) {
             float turn = (float) ((i - (amount - 1) / 2.0) * spread * Mth.DEG_TO_RAD);
             FLYING.add(new Shot(context, kind, atSelf ? null : target.entity(), from, aim.normalize().yRot(turn).scale(kind.speed())));
@@ -80,7 +80,7 @@ final class Projectiles {
 
     /** Returns false when it's over. */
     private static boolean fly(Shot shot) {
-        LivingEntity shooter = shot.context.mob();
+        LivingEntity shooter = shot.context.user();
         if (shooter.isRemoved() || !shooter.isAlive()) return false;
         ServerLevel level = shot.context.level();
         Kind kind = shot.kind;
@@ -99,7 +99,7 @@ final class Projectiles {
         // The nearest first, so it doesn't hit someone who stands behind another.
         List<LivingEntity> inTheWay = level.getEntitiesOfClass(LivingEntity.class, new AABB(from, to).inflate(kind.size() + 1),
                 other -> other != shooter && other.isAlive() && !other.isSpectator() && !shot.alreadyHit.contains(other)
-                        && !Targeter.areAllies(shot.context.mob(), other) && touches(other, from, to, kind.size()));
+                        && !Targeter.isOnSameSide(shot.context.user(), other) && touches(other, from, to, kind.size()));
         inTheWay.sort(Comparator.comparingDouble(other -> other.distanceToSqr(from)));
         for (LivingEntity other : inTheWay) {
             shot.alreadyHit.add(other);

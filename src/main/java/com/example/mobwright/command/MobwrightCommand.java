@@ -32,7 +32,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import java.util.List;
 import java.util.TreeMap;
 
-/** /mobwright spawn, list and reload. The rest is in {@link SpawnerCommand}, {@link NpcCommand} and {@link FactionCommand}. */
+/** /mobwright spawn, list and reload. The rest is in {@link ItemCommand}, {@link SpawnerCommand},
+ * {@link SpawningCommand}, {@link NpcCommand} and {@link FactionCommand}. */
 @EventBusSubscriber(modid = MobwrightMod.MODID)
 public final class MobwrightCommand {
     private static final int MAX_PROBLEMS_SHOWN = 10;
@@ -52,7 +53,9 @@ public final class MobwrightCommand {
                                         .then(Commands.argument("position", Vec3Argument.vec3())
                                                 .executes(context -> spawn(context, IntegerArgumentType.getInteger(context, "amount"),
                                                         Vec3Argument.getVec3(context, "position")))))))
+                .then(ItemCommand.build())
                 .then(SpawnerCommand.build())
+                .then(SpawningCommand.build())
                 .then(NpcCommand.build())
                 .then(Commands.literal("list").executes(MobwrightCommand::list))
                 .then(Commands.literal("reload").executes(MobwrightCommand::reload));
@@ -119,7 +122,9 @@ public final class MobwrightCommand {
         CommandSourceStack source = context.getSource();
         MobLoader.Result result = Mobs.reload(source.getServer());
         int count = result.mobs().size();
-        source.sendSuccess(() -> Component.literal("Loaded " + count(count, "mob") + ", " + count(result.skills().size(), "shared skill") + ", "
+        source.sendSuccess(() -> Component.literal("Loaded " + count(count, "mob") + ", " + count(result.items().size(), "item") + ", "
+                + count(result.skills().size(), "shared skill") + ", " + count(result.drops().size(), "drop table") + ", "
+                + count(result.spawnRules().size(), "spawn rule") + ", "
                 + count(result.spawners().size(), "spawner") + ", " + count(result.npcs().size(), "NPC") + " and "
                 + count(result.factions().size(), "faction") + ". Changed a model or skin? Press F3+T too.").withStyle(ChatFormatting.GREEN), true);
         List<Problems.Problem> problems = result.problems();

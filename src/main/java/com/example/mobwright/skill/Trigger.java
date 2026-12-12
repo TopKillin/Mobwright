@@ -25,9 +25,18 @@ public enum Trigger {
     /** Another mob sent it a signal. */
     SIGNAL,
     /** Again and again, every few seconds. */
-    TIMER;
+    TIMER,
+    /** Only for items: a player right-clicked with it. */
+    USE,
+    /** Only for items: it was eaten or drunk. */
+    CONSUME;
+
+    /** What a skill of a mob can wait for. */
+    public static final List<Trigger> FOR_MOBS = Arrays.stream(values()).filter(trigger -> trigger != USE && trigger != CONSUME).toList();
+    /** What a skill of an item can wait for. The item has to be in its slot, like a helmet on a head. */
+    public static final List<Trigger> FOR_ITEMS = List.of(ATTACK, HURT, KILL, USE, CONSUME, TIMER);
 
     public String id() { return name().toLowerCase(Locale.ROOT); }
 
-    public static List<String> ids() { return Arrays.stream(values()).map(Trigger::id).toList(); }
+    public static List<String> ids(List<Trigger> triggers) { return triggers.stream().map(Trigger::id).toList(); }
 }

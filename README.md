@@ -1,12 +1,13 @@
 # Mobwright (NeoForge 1.21.1)
 
-Make your own mobs and NPCs: stats, gear, skills, drops, dialogs, skins and Blockbench models.
-Mobs are simple text files. NPCs can also be changed in the game. No Java needed.
+Make your own mobs, items and NPCs: stats, gear, skills, drops, dialogs, skins and Blockbench models.
+Mobs and items are simple text files. NPCs can also be changed in the game. No Java needed.
 
 **What works now:** custom mobs with skills, boss phases, projectiles, minions, their own behaviour and threat; shared
-skills; drops, Blockbench models, boss bars and spawners; mobs that cast spells from the MagicSpells mod; factions and
-reputation; and NPCs with an in-game editor, skins, dialogs and jobs (trader, guard, follower).
-**Planned:** natural spawning, custom items and shared drop tables; then quests.
+skills; drops, Blockbench models, boss bars and spawners; mobs that appear in the world by themselves; custom items with
+stats and skills; shared drop tables and rewards for everyone who helped; mobs that cast spells from the MagicSpells mod;
+factions and reputation; and NPCs with an in-game editor, skins, dialogs and jobs (trader, guard, follower).
+**Planned:** quests.
 
 ---
 
@@ -28,6 +29,9 @@ You need cheats on (or to be an admin on a server), except for `/mobwright reput
 | `/mobwright spawn <mob> [amount] [x y z]` | Spawns a mob where you stand, or at a position |
 | `/mobwright list` | Shows all mobs. Click one to fill in the spawn command |
 | `/mobwright reload` | Reads the files again and shows any mistakes, with line numbers |
+| `/mobwright item give <player> <item> [amount]` | Gives one of your items. `@s` is yourself |
+| `/mobwright item list` | Shows all items. Click one to fill in the give command |
+| `/mobwright spawning` | Shows which spawn rules work where you stand, and what's wrong for the others |
 | `/mobwright spawner place <spawner> [x y z]` | Puts an invisible spawner where you stand, or at a position |
 | `/mobwright spawner remove` | Removes the closest spawner, up to 16 blocks away |
 | `/mobwright spawner list` | Shows all spawners in this world. Click one to fill in a teleport command |
@@ -47,6 +51,9 @@ The first start creates this folder with examples in it:
 ```
 run/config/mobwright/mobs/      ← mob files, ending in .yml
 run/config/mobwright/skills/    ← skills that any mob can use
+run/config/mobwright/items/     ← items
+run/config/mobwright/drops/     ← drop tables that several mobs can use
+run/config/mobwright/natural-spawns/  ← where mobs appear by themselves
 run/config/mobwright/factions/  ← factions
 run/config/mobwright/spawners/  ← spawner files, also .yml
 run/config/mobwright/npcs/      ← NPC files. The in-game editor writes these
@@ -102,13 +109,14 @@ Only `base` is required.
 | `follow-range` | How far away it notices you, in blocks |
 | `scale` | Size, 1 is normal. Changes the hitbox too |
 | `attributes` | Any other game attribute, like `{ generic.step_height: 1 }` |
-| `equipment` | `hand`, `offhand`, `head`, `chest`, `legs`, `feet`. Items are written like in `/give` |
+| `equipment` | `hand`, `offhand`, `head`, `chest`, `legs`, `feet`. Items are written like in `/give`, or use one of yours |
 | `equipment-drop-chance` | Chance for each worn item to drop. Normally 0 |
 | `model` | Name of a Blockbench model, see below |
 | `baby`, `glowing`, `silent`, `fire-proof` | `true` or `false` |
 | `despawn` | `false` keeps it in the world when everyone is far away |
 | `xp` | Like `10` or `5-15`. Only when a player was involved in the kill, as usual |
-| `drops` | Replaces the normal drops. Each has `item`, `amount` and `chance` |
+| `drops` | Replaces the normal drops. Each has `item`, `amount` and `chance`. More in "Drops and rewards" |
+| `drops-for`, `min-damage-share`, `show-damage` | Who gets the drops, see "Drops and rewards" |
 | `keep-normal-drops` | `true` gives the normal drops as well |
 | `boss-bar` | `true`, or the options below |
 | `faction` | Whose side it's on, see "Factions" |
@@ -149,7 +157,9 @@ Add `once: true` to a skill that should happen only one time in the mob's life.
 | `minions-below: 3` | It has fewer than 3 living minions |
 | `phase: angry` | Or several: `[angry, furious]`. See "Boss phases" |
 | `has-effect: strength` | It has this potion effect |
-| `on-fire`, `in-water`, `raining` | `true` or `false` |
+| `on-fire`, `in-water`, `raining`, `sneaking` | `true` or `false` |
+| `by-player: true` | It was a player who hit it, killed it, clicked it and so on |
+| `biome: plains` | Or several, or a group like `"#is_forest"` |
 | `time: night` | Or `day` |
 | `not: { phase: angry }` | None of these is true |
 | `any: { on-fire: true, raining: true }` | At least one of these is true |
@@ -170,6 +180,7 @@ Add `once: true` to a skill that should happen only one time in the mob's life.
 
 | Places | |
 |---|---|
+| `{ looking-at: 20 }` | The mob, player or block it looks at, up to 20 blocks away. Mostly for items |
 | `{ ahead: 4 }` | The spot 4 blocks in front of it |
 | `{ ring: 5, amount: 8 }` | 8 spots in a circle, 5 blocks away |
 | `{ random-spots: 6, amount: 4 }` | 4 spots somewhere within 6 blocks |
@@ -202,6 +213,7 @@ A single action can have its own target, which then counts instead of the skill'
 | Chat message | `message: "&cRun, {player}!"` | `text`. `{mob}` and `{player}` are filled in |
 | Big text on the screen | `title: "&cPhase two"` | `text`, `subtitle`, `seconds` (3) |
 | Give items | `give: bread` | `item`, `amount` (1). Only for players |
+| Take items away | `take: stick` | `item`, `amount` (1). Only from players, and not in Creative |
 | Run a command | `command: "give @s bread"` | `run`. `@s` is the target. It has the same rights as a command block |
 | Cast a MagicSpells spell | `cast-spell: fireball` | `spell`, `power` (1). See "Spells" below |
 | Change reputation | `reputation: 5` | `amount`, `faction` (the mob's own) |
@@ -227,9 +239,10 @@ A single action can have its own target, which then counts instead of the skill'
 | Pause before the next line | `wait: 1` | `seconds` |
 
 Numbers in brackets are used when you leave the option out. Summon, particles, sound, explosion, lightning, shared
-skills, aura, invulnerable, stats, equip, vanish and remove-effect happen to the mob itself if you don't give a target.
+skills, take, aura, invulnerable, stats, equip, vanish and remove-effect happen to the mob itself if you don't give a target.
 
-**Projectiles** fly until they hit someone, a wall, or the end of their range:
+**Projectiles** fly until they hit someone, a wall, or the end of their range. Without a target they fly where the mob or
+player is looking:
 
 ```yaml
         - projectile:
@@ -384,7 +397,154 @@ goblin_camp:
 - The file says what a spawner does. Where spawners stand is saved in each world, so two worlds can use the same files.
 - Give bosses `despawn: false`. Otherwise the game may remove them when nobody is near, and the spawner makes a new one.
 
-## 6. Factions
+### Mobs that appear by themselves
+
+Spawners stand in one place. With a rule in `config/mobwright/natural-spawns/`, mobs come all over the world. A rule works
+in one of two ways. This one brings new mobs, somewhere between 24 and 56 blocks from a player:
+
+```yaml
+goblin_pack:
+  mob: goblin
+  every: 45
+  chance: 20%
+  group: 2-4
+  biomes: [plains, "#is_forest"]
+  time: night
+```
+
+And this one turns 10% of the normal zombies that the world makes into goblins. Zombies from eggs, commands and spawners
+stay zombies:
+
+```yaml
+goblins_for_zombies:
+  mob: goblin
+  replaces: zombie
+  chance: 10%
+```
+
+| Option | Meaning |
+|---|---|
+| `mob`, `mobs` | The same as for spawners |
+| `replaces` | One or more normal mobs. Leave it out to bring new mobs |
+| `chance` | How often a try works, or which part of the normal mobs is replaced (100%) |
+| `every` | Seconds between two tries for each player (30). Not with `replaces` |
+| `group` | How many come together (1). Not with `replaces` |
+| `max-nearby` | No more come if this many are within 64 blocks (4). Not with `replaces` |
+| `biomes`, `not-biomes` | Names of biomes, or groups like `"#is_forest"` |
+| `worlds` | `overworld`, `the_nether`, `the_end`, or one from a mod or data pack |
+| `where` | `surface` (under the open sky), `underground`, `water` or `anywhere` |
+| `min-height`, `max-height` | The height (Y) you see with F3 |
+| `time`, `weather` | `night` or `day`; `rain` or `clear` |
+| `light` | From 0 to 15. Monsters need 0-7 if you don't write anything, other mobs don't care |
+| `distance-from-spawn` | At least this many blocks from the world's spawn point |
+
+Nothing is coming? Go to a place where it should work and type `/mobwright spawning`. It tells you what's wrong for each
+rule. New mobs never appear on Peaceful (if they're monsters) or when the game rule `doMobSpawning` is off.
+
+## 6. Items
+
+Items are in `config/mobwright/items/`. Get one with `/mobwright item give @s thunder_axe`.
+
+```yaml
+thunder_axe:
+  item: iron_axe
+  name: "&bThunder Axe"
+  lore:
+    - "&7It hums a little."
+  stats: { damage: 10, attack-speed: 0.9, health: 4, speed: 5% }
+  enchantments: { unbreaking: 3 }
+  skills:
+    - when: use                  # right-click
+      cooldown: 10
+      target: { looking-at: 24 }
+      do:
+        - lightning: true
+    - when: kill
+      target: self
+      do:
+        - heal: 2
+```
+
+Use the id everywhere an item is asked for: drops, equipment, `give`, trades. Mobs that hold or wear such an item use its
+skills too.
+
+| Option | Meaning |
+|---|---|
+| `item` | The normal item it's made from. The only one you need |
+| `name`, `lore` | The name, and lines of text under it |
+| `stats` | See below |
+| `enchantments` | Like `{ sharpness: 3 }`. Higher than normal is fine |
+| `durability`, `unbreakable` | How many uses it lasts, or `unbreakable: true` |
+| `glow` | `true` to shine like something enchanted, `false` to never do that |
+| `rarity` | `common`, `uncommon`, `rare` or `epic`. The color of a name without a color |
+| `color` | For leather armor, like `"#ff8800"` |
+| `model-data` | The number that resource packs use to give it another look |
+| `fire-proof` | `true`: doesn't burn in lava |
+| `food` | `food: 4`, or `{ hunger: 4, saturation: 5, seconds: 1.6, always: true }`. Makes anything edible |
+| `skills` | The same as for mobs, with the differences below |
+
+**Stats** count while you hold it, or wear it if it's something to wear. They are `damage`, `attack-speed`, `health`,
+`armor`, `armor-toughness`, `knockback-resistance`, `speed`, `jump`, `reach`, `mining-speed`, `luck`, `scale`, and others
+with `attributes: { generic.step_height: 1 }`. For a weapon, `damage: 10` is the number you see on the item. With most
+others you write what is added: a player has 20 health and 0.1 speed. `speed: 10%` is easier: that makes you 10% faster.
+
+**Skills of items** can use these for `when`:
+
+| | |
+|---|---|
+| `use` | You right-clicked with it. The item then doesn't do its normal thing any more |
+| `consume` | You ate or drank it. Without a `target` it happens to you |
+| `attack`, `hurt`, `kill`, `timer` | The same as for mobs, while you hold or wear it |
+
+- In skills of items, "it" is whoever uses the item. `target` is who you just hit, or else who you look at.
+- `use` has a `cooldown` of half a second if you don't write one. The time left shows above your hotbar.
+- `take: thunder_axe` uses one up.
+- `phase`, `threat`, `animation`, `stats`, `equip` and `vanish` only work for mobs.
+- When you change an item in the file, the ones in players' inventories change too. They keep their damage and the
+  enchantments and name a player gave them. Items in chests change when someone takes them out.
+- Custom items made from blocks can't be placed. In crafting, the game sees the normal item they're made from.
+
+## 7. Drops and rewards
+
+Several mobs can use the same drops. Put them in `config/mobwright/drops/`:
+
+```yaml
+goblin_loot:
+  - { item: emerald, chance: 50%, looting: 10% }
+  - { table: goblin_treasure, chance: 5% }
+goblin_treasure:
+  pick: 1-2
+  drops:
+    - { item: gold_ingot, amount: 3-6, weight: 5 }
+    - { item: thunder_axe, weight: 1 }
+    - { nothing: true, weight: 2 }
+```
+
+and write `drops: [ { table: goblin_loot } ]` in a mob. You can mix tables and items.
+
+| Option | Meaning |
+|---|---|
+| `item` or `table` | What drops. A `table` is another list of drops |
+| `amount` | Like `2` or `1-3` (1). For a table: how many times it's used |
+| `chance` | How likely it is (100%) |
+| `looting` | This much is added to the chance for every level of Looting (0%) |
+| `if` | Conditions, the same as for skills. "It" is the mob that died |
+| `weight`, `nothing` | Only with `pick`, see below |
+
+Without `pick`, every line has its own chance, so you can get all of them or none. With `pick: 1` you always get one line,
+and the `weight` says how likely each is compared to the others. The same line can be picked twice.
+
+**Rewards for everyone:** normally the first one to grab the drops has them. For bosses, write this in the mob:
+
+```yaml
+  drops-for: each-player      # everyone who fought gets their own drops. Others can't pick those up
+  min-damage-share: 5%        # you must have done this much of the damage
+  show-damage: true           # tells everyone who fought how much they did
+```
+
+With `each-player` there are no drops if no player hurt it.
+
+## 8. Factions
 
 A faction is a group of mobs and NPCs. Make them in `config/mobwright/factions/`, and write `faction: town` in a mob or
 NPC to make it a member. Members of the same faction don't fight each other and help each other. Enemies attack on sight.
@@ -411,7 +571,7 @@ bandits:
 **Every player has a reputation with every faction.** It stays after dying. A mob in a faction leaves players alone until
 their reputation is too low, even if its `base` is a zombie. NPCs don't talk to players who are their enemy.
 
-## 7. NPCs
+## 9. NPCs
 
 Type `/mobwright npc create guard`. A new NPC appears where you stand, and its editor opens. To change it later, be in
 Creative and **Shift + right-click** it. Point at any box to see what it's for.
@@ -510,7 +670,7 @@ send it home early. It doesn't follow through portals.
 
 Guards and followers normally can't be hurt, like all NPCs. With `can-be-hurt: true` they can die, and then they're gone.
 
-## 8. Blockbench models
+## 10. Blockbench models
 
 1. In Blockbench, make a **Bedrock Entity** model (or a *GeckoLib Animated Model*, if you have that plugin).
 2. Export these files into `config/mobwright/models/`, all with the same name:
@@ -540,14 +700,14 @@ Good to know:
 - Held items and armor don't show on a custom model yet.
 - The ender dragon can't have a custom model.
 
-## 9. Sharing the mod
+## 11. Sharing the mod
 
 `gradlew.bat build` makes `build/libs/mobwright-0.1.0.jar`. Players need that file **and**
 [GeckoLib](https://modrinth.com/mod/geckolib) for NeoForge 1.21.1, version 4.8 or newer.
 
 There's no license yet, which means "all rights reserved". Pick one before you publish the code.
 
-## 10. For when you look at the code
+## 12. For when you look at the code
 
 Start with `MobwrightMod.java`: the comment at the top says what each folder is for.
 To add a new skill action, look at the top of `skill/Actions.java`. It's one line in a list plus one small method.

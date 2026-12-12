@@ -8,10 +8,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.neoforged.bus.api.EventPriority;
@@ -29,6 +28,8 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
+
+import javax.annotation.Nullable;
 
 /** Listens to what happens in the game and passes it on to the custom mobs. */
 @EventBusSubscriber(modid = MobwrightMod.MODID)
@@ -122,8 +123,13 @@ public final class MobEvents {
         MobDefinition definition = Mobs.definitionOf(mob);
         if (definition == null) return;
         if (!definition.keepNormalDrops()) mob.lootTable = BuiltInLootTables.EMPTY;
-        LivingEntity killer = event.getSource().getEntity() instanceof LivingEntity living && living != mob ? living : mob.getKillCredit();
-        SkillRunner.fire(mob, Trigger.DEATH, killer);
+        SkillRunner.fire(mob, Trigger.DEATH, killerOf(mob, event.getSource()));
+        definition.rewards().announce(mob);
+    }
+
+    @Nullable
+    private static LivingEntity killerOf(Mob mob, DamageSource source) {
+        return source.getEntity() instanceof LivingEntity living && living != mob ? living : mob.getKillCredit();
     }
 
     // ------------------------------------------------------------------ drops
@@ -134,17 +140,7 @@ public final class MobEvents {
         MobDefinition definition = Mobs.definitionOf(mob);
         if (definition == null || definition.drops() == null) return;
         if (!mob.level().getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)) return;
-        for (MobDefinition.Drop drop : definition.drops()) {
-            if (mob.getRandom().nextDouble() >= drop.chance()) continue;
-            int left = drop.amount().roll(mob.getRandom());
-            while (left > 0) {
-                ItemStack stack = drop.item().copyWithCount(Math.min(left, drop.item().getMaxStackSize()));
-                left -= stack.getCount();
-                ItemEntity item = new ItemEntity(mob.level(), mob.getX(), mob.getY(), mob.getZ(), stack);
-                item.setDefaultPickUpDelay();
-                event.getDrops().add(item);
-            }
-        }
+        definition.rewards().drop(mob, definition.drops(), killerOf(mob, event.getSource()), event.getDrops());
     }
 
     /** The game only calls this when a player was involved in the kill, same as for normal mobs. */

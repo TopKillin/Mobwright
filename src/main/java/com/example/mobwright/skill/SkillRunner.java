@@ -14,7 +14,10 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Runs skills. They never start in the middle of a game event: they wait for the end of the tick, so a skill
@@ -40,6 +43,8 @@ public final class SkillRunner {
     private static List<Task> tasks = new ArrayList<>();
     /** The skill whose action is running right now, if any. */
     @Nullable private static SkillContext running;
+    /** For players and other users of items: the game time at which they can use a skill again. Custom mobs remember it themselves. */
+    private static final Map<UUID, Map<String, Long>> cooldowns = new HashMap<>();
 
     /** Something happened to this mob: queue its skills that were waiting for it. */
     public static void fire(Mob mob, Trigger trigger, @Nullable LivingEntity other) {
@@ -66,15 +71,16 @@ public final class SkillRunner {
         }
     }
 
-    /** True while one of this mob's own skills is acting. Skill damage doesn't count as an attack. */
-    public static boolean isActing(Mob mob) {
-        return running != null && running.mob() == mob;
+    /** True while one of its own skills is acting. Skill damage doesn't count as an attack. */
+    public static boolean isActing(LivingEntity user) {
+        return running != null && running.user() == user;
     }
 
-    private static void start(Mob mob, Skill skill, @Nullable LivingEntity other) {
+    /** Queues one skill. */
+    public static void start(LivingEntity user, Skill skill, @Nullable LivingEntity other) {
         int depth = running == null ? 0 : running.depth() + 1;
         if (depth > MAX_DEPTH) return;
-        SkillContext context = new SkillContext(mob, skill.trigger(), other, depth);
+        SkillContext context = new SkillContext(user, skill.trigger(), other, depth);
         later(0, () -> begin(context, skill, List.of()));
     }
 
@@ -88,9 +94,9 @@ public final class SkillRunner {
     /** @param given what it affects if the skill doesn't say */
     private static void begin(SkillContext context, Skill skill, List<Target> given) {
         if (!canAct(context)) return;
-        MobData data = Mobs.dataOf(context.mob()); // NPCs don't have any
-        long now = context.level().getGameTime();
-        if (data != null && (now < data.readyAt(skill) || skill.once() && data.hasUsed(skill))) return;
+        MobData data = Mobs.dataOf(context.user()); // only custom mobs have it
+        if (context.trigger() != null && cooldownLeft(context.user(), skill) > 0) return;
+        if (data != null && skill.once() && data.hasUsed(skill)) return;
         for (Condition condition : skill.conditions()) {
             if (!condition.test(context)) return;
         }
@@ -99,11 +105,20 @@ public final class SkillRunner {
             targets = skill.target().find(context);
             if (targets.isEmpty()) return; // nobody there: don't waste the cooldown
         }
-        if (data != null) {
-            if (skill.cooldown() > 0) data.setReadyAt(skill, now + skill.cooldown());
-            if (skill.once()) data.setUsed(skill);
+        if (skill.cooldown() > 0) {
+            long readyAt = context.level().getGameTime() + skill.cooldown();
+            if (data != null) data.setReadyAt(skill, readyAt);
+            else if (context.trigger() != null) cooldowns.computeIfAbsent(context.user().getUUID(), id -> new HashMap<>()).put(skill.key(), readyAt);
         }
+        if (data != null && skill.once()) data.setUsed(skill);
         runSteps(context, skill.steps(), targets, 0);
+    }
+
+    /** How many ticks until this one can use the skill again. 0 if it can now. */
+    public static long cooldownLeft(LivingEntity user, Skill skill) {
+        MobData data = Mobs.dataOf(user);
+        long readyAt = data != null ? data.readyAt(skill) : cooldowns.getOrDefault(user.getUUID(), Map.of()).getOrDefault(skill.key(), 0L);
+        return Math.max(0, readyAt - user.level().getGameTime());
     }
 
     /** Does these steps once, outside of any skill. NPCs use this when someone picks an answer. */
@@ -135,7 +150,7 @@ public final class SkillRunner {
             }
         } catch (RuntimeException e) {
             // One bad skill shouldn't take the whole server down.
-            MobwrightMod.LOGGER.error("An action of {} failed", context.mob(), e);
+            MobwrightMod.LOGGER.error("An action of {} failed", context.user(), e);
         } finally {
             running = before;
         }
@@ -143,15 +158,15 @@ public final class SkillRunner {
 
     /** Targets may have left or died since the skill started. The mob itself is fine: it may be dying. */
     private static boolean isThere(SkillContext context, @Nullable LivingEntity target) {
-        if (target == null || target == context.mob()) return true;
-        return !target.isRemoved() && target.level() == context.mob().level() && target.isAlive();
+        if (target == null || target == context.user()) return true;
+        return !target.isRemoved() && target.level() == context.user().level() && target.isAlive();
     }
 
     /** A dead mob can only finish its death skills. */
     private static boolean canAct(SkillContext context) {
-        Entity.RemovalReason gone = context.mob().getRemovalReason();
+        Entity.RemovalReason gone = context.user().getRemovalReason();
         if (context.trigger() == Trigger.DEATH) return gone == null || gone == Entity.RemovalReason.KILLED;
-        return gone == null && context.mob().isAlive();
+        return gone == null && context.user().isAlive();
     }
 
     private static void later(int ticks, Runnable work) {
@@ -160,6 +175,11 @@ public final class SkillRunner {
 
     @SubscribeEvent
     static void onServerTick(ServerTickEvent.Post event) {
+        if (event.getServer().getTickCount() % 1200 == 0 && !cooldowns.isEmpty()) {
+            long now = event.getServer().overworld().getGameTime();
+            cooldowns.values().forEach(each -> each.values().removeIf(readyAt -> readyAt <= now));
+            cooldowns.values().removeIf(Map::isEmpty);
+        }
         if (tasks.isEmpty()) return;
         // Anything queued while these run goes into the new list and waits for the next tick.
         List<Task> current = tasks;
@@ -173,6 +193,7 @@ public final class SkillRunner {
     @SubscribeEvent
     static void onServerStopped(ServerStoppedEvent event) {
         tasks = new ArrayList<>();
+        cooldowns.clear();
         running = null;
     }
 

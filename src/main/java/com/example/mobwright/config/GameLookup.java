@@ -9,14 +9,21 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.dimension.LevelStem;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /** Turns names from the mob files ("iron_axe", "minecraft:poison") into real game things. */
 public final class GameLookup {
@@ -27,19 +34,26 @@ public final class GameLookup {
     private final List<Reference> mobReferences = new ArrayList<>();
     private final List<Reference> skillReferences = new ArrayList<>();
     private final List<Reference> factionReferences = new ArrayList<>();
+    private final List<Reference> dropReferences = new ArrayList<>();
+    private final Map<String, ItemStack> customItems;
 
-    public GameLookup(HolderLookup.Provider registries) {
+    /** @param customItems the items from config/mobwright/items. They can be used everywhere a normal item can */
+    public GameLookup(HolderLookup.Provider registries, Map<String, ItemStack> customItems) {
         this.registries = registries;
+        this.customItems = customItems;
     }
 
     public List<Reference> mobReferences() { return mobReferences; }
     public List<Reference> skillReferences() { return skillReferences; }
     public List<Reference> factionReferences() { return factionReferences; }
+    public List<Reference> dropReferences() { return dropReferences; }
 
     public void addMobReference(ConfigNode node, String id) { mobReferences.add(new Reference(node, id)); }
     public void addSkillReference(ConfigNode node, String id) { skillReferences.add(new Reference(node, id)); }
 
     public void addFactionReference(ConfigNode node, String id) { factionReferences.add(new Reference(node, id)); }
+
+    public void addDropReference(ConfigNode node, String id) { dropReferences.add(new Reference(node, id)); }
 
     /** Reads the {@code faction} option. Null if it isn't there. */
     @Nullable
@@ -54,7 +68,12 @@ public final class GameLookup {
     public <T> Holder<T> find(@Nullable ConfigNode node, Registry<T> registry, String kind) {
         if (node == null) return null;
         String text = node.asText();
-        if (text == null) return null;
+        return text == null ? null : find(node, text, registry, kind);
+    }
+
+    /** The same for a name that isn't the value of the node, for example because it's the option itself. */
+    @Nullable
+    public <T> Holder<T> find(ConfigNode node, String text, Registry<T> registry, String kind) {
         ResourceLocation id = ResourceLocation.tryParse(text);
         if (id != null) {
             Optional<Holder.Reference<T>> found = registry.getHolder(ResourceKey.create(registry.key(), id));
@@ -64,18 +83,76 @@ public final class GameLookup {
         return null;
     }
 
+    /** The same for things that come from data packs and so can be different in every world, like enchantments. */
+    @Nullable
+    public <T> Holder<T> findIn(ConfigNode node, String text, ResourceKey<Registry<T>> registry, String kind) {
+        ResourceLocation id = ResourceLocation.tryParse(text);
+        HolderLookup.RegistryLookup<T> all = registries.lookupOrThrow(registry);
+        Optional<Holder.Reference<T>> found = id == null ? Optional.empty() : all.get(ResourceKey.create(registry, id));
+        if (found.isPresent()) return found.get();
+        node.error("there is no " + kind + " called '" + text + "'."
+                + Suggest.closest(text, names(all.listElementIds().map(ResourceKey::location), text)));
+        return null;
+    }
+
+    /** Reads one or more biomes: {@code plains}, or {@code "#is_forest"} for a whole group of them. */
+    public Predicate<Holder<Biome>> biomes(ConfigNode options, String key) {
+        List<Predicate<Holder<Biome>>> wanted = new ArrayList<>();
+        for (ConfigNode node : options.items(key)) {
+            String text = node.asText();
+            if (text == null) continue;
+            if (!text.startsWith("#")) {
+                Holder<Biome> biome = findIn(node, text, Registries.BIOME, "biome");
+                if (biome != null) biome.unwrapKey().ifPresent(found -> wanted.add(each -> each.is(found)));
+                continue;
+            }
+            ResourceLocation id = ResourceLocation.tryParse(text.substring(1));
+            TagKey<Biome> tag = id == null ? null : TagKey.create(Registries.BIOME, id);
+            HolderLookup.RegistryLookup<Biome> all = registries.lookupOrThrow(Registries.BIOME);
+            if (tag != null && all.get(tag).isPresent()) {
+                wanted.add(each -> each.is(tag));
+            } else {
+                node.error("there is no group of biomes called '" + text + "'." + Suggest.closest(text,
+                        names(all.listTagIds().map(TagKey::location), text).stream().map(name -> "#" + name).toList()));
+            }
+        }
+        return biome -> wanted.stream().anyMatch(each -> each.test(biome));
+    }
+
+    /** The full id of a world, like "minecraft:the_nether". */
+    @Nullable
+    public String world(ConfigNode node) {
+        String text = node.asText();
+        Holder<LevelStem> world = text == null ? null : findIn(node, text, Registries.LEVEL_STEM, "world");
+        return world == null ? null : world.unwrapKey().orElseThrow().location().toString();
+    }
+
     /** Everything in a registry, written the way the user wrote theirs (with or without "minecraft:"). */
-    private static List<String> names(Registry<?> registry, String typed) {
-        return registry.keySet().stream()
+    private static List<String> names(Registry<?> registry, String typed) { return names(registry.keySet().stream(), typed); }
+
+    private static List<String> names(Stream<ResourceLocation> ids, String typed) {
+        return ids
                 .map(key -> key.getNamespace().equals("minecraft") && !typed.contains(":") ? key.getPath() : key.toString())
                 .toList();
     }
 
-    /** An item written like in /give: {@code iron_axe} or {@code iron_axe[unbreakable={}]}. */
+    /** The id of a custom item, or a normal one written like in /give: {@code iron_axe} or {@code iron_axe[unbreakable={}]}. */
     @Nullable
     public ItemStack item(ConfigNode node) {
         String text = node.asText();
         return text == null ? null : item(node, text);
+    }
+
+    /** Like {@link #item(ConfigNode)}, but custom items don't count. */
+    @Nullable
+    public ItemStack normalItem(ConfigNode node) {
+        String text = node.asText();
+        if (text == null) return null;
+        if (customItems.containsKey(text)) {
+            node.error("'" + text + "' is a custom item. Start from a normal one, like diamond_sword");
+            return null;
+        }
+        return item(node, text);
     }
 
     /** An item with how many in front of it, like {@code 3 bread}. Just {@code bread} is one. */
@@ -96,11 +173,14 @@ public final class GameLookup {
 
     @Nullable
     private ItemStack item(ConfigNode node, String text) {
+        ItemStack custom = customItems.get(text);
+        if (custom != null) return custom.copy();
         String plainId = text.split("\\[", 2)[0];
         ResourceLocation id = ResourceLocation.tryParse(plainId);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
-            node.error("there is no item called '" + plainId + "'."
-                    + Suggest.closest(plainId, names(BuiltInRegistries.ITEM, plainId)));
+            List<String> known = new ArrayList<>(names(BuiltInRegistries.ITEM, plainId));
+            known.addAll(customItems.keySet());
+            node.error("there is no item called '" + plainId + "'." + Suggest.closest(plainId, known));
             return null;
         }
         try {

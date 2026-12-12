@@ -166,14 +166,31 @@ public final class ConfigNode {
      * when mainOption is "seconds".
      */
     public ConfigNode asOptions(String mainOption) {
-        if (map != null) return this;
+        return map != null ? this : wrapped(mainOption);
+    }
+
+    /** A group of options with just this one in it. */
+    public ConfigNode wrapped(String option) {
         Map<String, ConfigNode> wrapped = new LinkedHashMap<>();
-        wrapped.put(mainOption, this);
+        wrapped.put(option, this);
         return new ConfigNode(problems, file, where, line, wrapped, null, null, false);
     }
 
     /** A node at the same place in the file, but without any options. */
     public ConfigNode empty() { return new ConfigNode(problems, file, where, line, new LinkedHashMap<>(), null, null, false); }
+
+    /** A number that changes when anything in here changes. It's the same every time the game starts. */
+    public int fingerprint() {
+        if (map != null) {
+            int result = 1;
+            for (Map.Entry<String, ConfigNode> entry : map.entrySet()) result = 31 * (31 * result + entry.getKey().hashCode()) + entry.getValue().fingerprint();
+            return result;
+        }
+        if (list == null) return String.valueOf(value).hashCode();
+        int result = 2;
+        for (ConfigNode item : list) result = 31 * result + item.fingerprint();
+        return result;
+    }
 
     /** Reports every option that nothing asked for. */
     public void finish() {

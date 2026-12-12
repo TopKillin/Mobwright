@@ -70,6 +70,11 @@ ember_brute:
   drops:                      # these replace the zombie's normal drops
     - { item: blaze_rod, amount: 1-3, chance: 50% }
     - { item: gold_ingot, amount: 2-5 }
+    - ember_core
+    - { item: ember_blade, chance: 20% }
+  drops-for: each-player      # everyone who fought it gets their own drops
+  min-damage-share: 5%        # but only if they did at least this much of the damage
+  show-damage: true           # and it tells who did how much
 
 # A skeleton that slows you down and gets away.
 frost_archer:
@@ -121,6 +126,7 @@ brood_mother:
   drops:
     - { item: spider_eye, amount: 2-4 }
     - { item: cobweb, amount: 1-2, chance: 0.5 }
+    - { item: brood_boots, chance: 10% }
 
 # The Brood Mother's helper. It has no name, so nothing shows above its head.
 broodling:
@@ -153,7 +159,7 @@ bandit:
       do:
         - effect: { id: speed, seconds: 5, level: 2 }
   drops:
-    - { item: emerald, chance: 40% }
+    - { table: bandit_loot }  # from drops/examples.yml
 
 bandit_chief:
   base: vindicator
@@ -183,6 +189,20 @@ bandit_chief:
   xp: 15
   drops:
     - { item: emerald, amount: 3-6 }
+    - { table: treasure, amount: 2 }
+
+# Comes when you use a Wolf Whistle (items/examples.yml). It attacks what its master fights.
+helper_wolf:
+  base: wolf
+  name: "&fHelper Wolf"
+  goals: [swim, leap: 0.4, melee: 1.2, follow-master: 5, look-around]
+  targets: [masters-target, attackers]
+  keep-normal-drops: false
+  skills:
+    - when: timer
+      every: 60
+      do:
+        - vanish: true
 
 # Any mob can get new behaviour. "goals" is what it does and "targets" is who it attacks, the most important first.
 grumpy_cow:

@@ -4,6 +4,8 @@ import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Range;
 import com.example.mobwright.config.TextColors;
+import com.example.mobwright.drop.DropTable;
+import com.example.mobwright.drop.Rewards;
 import com.example.mobwright.skill.Skill;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -19,7 +21,6 @@ import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +34,7 @@ import java.util.Map;
  * @param equipment       null means "whatever this mob normally wears"
  * @param model           name of the Blockbench model, or null to look like the base mob
  * @param drops           null means the file has no drops list
+ * @param rewards         who gets the drops
  * @param keepNormalDrops whether the base mob's usual loot drops as well
  * @param xp              null means "whatever this mob normally gives"
  * @param bossBar         null means no bar at the top of the screen
@@ -42,11 +44,9 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
                             Map<Holder<Attribute>, Double> attributes,
                             @Nullable Map<EquipmentSlot, ItemStack> equipment, float equipmentDropChance,
                             @Nullable String model, boolean despawn, boolean silent, boolean glowing, boolean baby,
-                            boolean fireProof, List<Skill> skills, @Nullable List<Drop> drops,
+                            boolean fireProof, List<Skill> skills, @Nullable DropTable drops, Rewards rewards,
                             boolean keepNormalDrops, @Nullable Range xp, @Nullable BossBar bossBar,
                             @Nullable String faction, MobAi ai) {
-
-    public record Drop(ItemStack item, Range amount, double chance) {}
 
     /** Names used in the files for the common attributes. */
     private static final Map<String, Holder<Attribute>> STATS = new LinkedHashMap<>();
@@ -113,35 +113,15 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
 
         Map<EquipmentSlot, ItemStack> equipment = readEquipment(node, lookup);
 
-        List<Skill> skills = new ArrayList<>();
-        int number = 0;
-        for (ConfigNode item : node.items("skills")) {
-            Skill skill = Skill.parse(++number, item, lookup);
-            if (skill != null) skills.add(skill);
-        }
+        List<Skill> skills = Skill.parseForMob(node, lookup);
 
-        List<Drop> drops = null;
-        if (node.has("drops")) {
-            drops = new ArrayList<>();
-            for (ConfigNode item : node.items("drops")) {
-                ConfigNode options = item.asOptions("item");
-                if (!options.has("item")) {
-                    options.error("'item' is missing");
-                    continue;
-                }
-                ItemStack stack = lookup.item(options.get("item"));
-                Range amount = options.range("amount", 1, 0, 1000);
-                double chance = options.chance("chance", 1);
-                options.finish();
-                if (stack != null) drops.add(new Drop(stack, amount, chance));
-            }
-        }
+        DropTable drops = node.has("drops") ? DropTable.parse(node.get("drops"), lookup) : null;
 
         MobDefinition definition = new MobDefinition(id, node.file(), base,
                 name == null ? null : TextColors.parse(name), node.bool("show-name", true),
                 attributes, equipment, (float) node.chance("equipment-drop-chance", 0), model,
                 node.bool("despawn", true), node.bool("silent", false), node.bool("glowing", false),
-                node.bool("baby", false), node.bool("fire-proof", false), List.copyOf(skills), drops,
+                node.bool("baby", false), node.bool("fire-proof", false), skills, drops, Rewards.parse(node),
                 // Listing your own drops replaces the normal ones, unless you ask for both.
                 node.bool("keep-normal-drops", drops == null),
                 node.has("xp") ? node.range("xp", 0, 0, 100000) : null, BossBar.parse(node),

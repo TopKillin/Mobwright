@@ -61,7 +61,7 @@ public final class SpawnerTicker {
     }
 
     /** On Peaceful the game removes monsters right away. */
-    private static boolean wouldVanish(ServerLevel level, String id) {
+    public static boolean wouldVanish(ServerLevel level, String id) {
         EntityType<?> type = Mobs.baseOf(id);
         return level.getDifficulty() == Difficulty.PEACEFUL && type != null && type.getCategory() == MobCategory.MONSTER;
     }

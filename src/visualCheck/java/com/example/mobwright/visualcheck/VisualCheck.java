@@ -62,8 +62,9 @@ public final class VisualCheck {
         String only = System.getProperty("visualCheck.only", "");
         if (only.isEmpty()) tick = mobsAndSpells();
         NpcCheck npcs = new NpcCheck(this, minecraft);
-        if (!only.equals("jobs")) tick = npcs.addSteps(tick);
-        if (!only.equals("npcs")) tick = new JobCheck(this, npcs, minecraft).addSteps(tick);
+        if (only.isEmpty() || only.equals("npcs")) tick = npcs.addSteps(tick);
+        if (only.isEmpty() || only.equals("jobs")) tick = new JobCheck(this, npcs, minecraft).addSteps(tick);
+        if (only.isEmpty() || only.equals("items")) tick = new ItemCheck(this, minecraft).addSteps(tick);
         at(tick + 5, minecraft::stop);
     }
 

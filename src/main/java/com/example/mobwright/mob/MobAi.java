@@ -130,7 +130,7 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
         TARGETS.put("monsters", nearest((mob, other) -> other instanceof Enemy));
         TARGETS.put("animals", nearest((mob, other) -> other instanceof Animal));
         TARGETS.put("villagers", nearest((mob, other) -> other instanceof AbstractVillager));
-        TARGETS.put("masters-target", new Type("", (options, lookup, damage) -> MastersTarget::new));
+        TARGETS.put("masters-target", new Type("", (options, lookup, damage) -> mob -> new MastersTarget(mob, false)));
         TARGETS.put("mobs", new Type("ids", (options, lookup, damage) -> {
             Set<String> ids = new HashSet<>();
             for (ConfigNode each : options.items("ids")) {
@@ -204,8 +204,11 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
             wanted.addAll(targets);
             replace(mob, mob.targetSelector, goal -> true, wanted);
         } else {
+            // Summoned with a player's item: it helps that player.
+            wanted.add(each -> new MastersTarget(each, true));
             wanted.add(each -> new HostileTargetGoal(each, other -> Factions.isHostile(each, other)));
-            replace(mob, mob.targetSelector, goal -> goal instanceof HostileTargetGoal || goal instanceof Threat.TargetGoal, wanted);
+            replace(mob, mob.targetSelector, goal -> goal instanceof HostileTargetGoal || goal instanceof Threat.TargetGoal
+                    || goal instanceof MastersTarget, wanted);
         }
     }
 
@@ -287,7 +290,7 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
         }
 
         private boolean isFar(double limit) {
-            Mob master = Minions.masterOf(mob);
+            LivingEntity master = Minions.masterOf(mob);
             return master != null && master.distanceToSqr(mob) > limit * limit;
         }
 
@@ -299,7 +302,7 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
 
         @Override
         public void tick() {
-            Mob master = Minions.masterOf(mob);
+            LivingEntity master = Minions.masterOf(mob);
             if (master != null && mob.tickCount % 10 < 2) mob.getNavigation().moveTo(master, speed);
         }
 
@@ -310,16 +313,18 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
     /** Fights whoever its master is fighting. */
     private static final class MastersTarget extends Goal {
         private final Mob mob;
+        private final boolean playersOnly;
 
-        MastersTarget(Mob mob) {
+        MastersTarget(Mob mob, boolean playersOnly) {
             this.mob = mob;
+            this.playersOnly = playersOnly;
             setFlags(EnumSet.of(Flag.TARGET));
         }
 
         @Nullable
         private LivingEntity wanted() {
-            Mob master = Minions.masterOf(mob);
-            LivingEntity target = master == null ? null : master.getTarget();
+            LivingEntity master = Minions.masterOf(mob);
+            LivingEntity target = master == null || playersOnly && !(master instanceof Player) ? null : Minions.opponentOf(master);
             return target != null && mob.canAttack(target) ? target : null;
         }
 

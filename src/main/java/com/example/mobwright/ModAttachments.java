@@ -29,6 +29,10 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<UUID>> MASTER = ATTACHMENT_TYPES.register("master",
             () -> AttachmentType.builder(() -> new UUID(0, 0)).serialize(UUIDUtil.CODEC).build());
 
+    /** On a normal mob that the world just made by itself, until the spawn rules have had a look at it. */
+    public static final Supplier<AttachmentType<Boolean>> NATURAL = ATTACHMENT_TYPES.register("natural",
+            () -> AttachmentType.builder(() -> false).serialize(Codec.BOOL).build());
+
     /** On players: their reputation with every faction they've dealt with. Saved, also after dying. */
     public static final Supplier<AttachmentType<Map<String, Integer>>> REPUTATION = ATTACHMENT_TYPES.register("reputation",
             () -> AttachmentType.builder(() -> Map.<String, Integer>of()).serialize(Codec.unboundedMap(Codec.STRING, Codec.INT))

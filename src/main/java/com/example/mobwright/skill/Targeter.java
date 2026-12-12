@@ -5,6 +5,7 @@ import com.example.mobwright.config.Suggest;
 import com.example.mobwright.faction.Factions;
 import com.example.mobwright.mob.Minions;
 import com.example.mobwright.mob.Threat;
+import com.example.mobwright.npc.NpcEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -12,7 +13,13 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -35,7 +42,7 @@ import java.util.function.DoubleFunction;
 public interface Targeter {
     List<Target> find(SkillContext context);
 
-    Targeter SELF = context -> List.of(Target.of(context.mob()));
+    Targeter SELF = context -> List.of(Target.of(context.user()));
 
     /** In a class of its own, because an interface can't have private fields. */
     final class Types {
@@ -47,31 +54,32 @@ public interface Targeter {
             // Whoever hurt the mob: the one from this event, or else the last one who did.
             PLAIN.put("attacker", context -> {
                 boolean known = context.trigger() == Trigger.HURT || context.trigger() == Trigger.DEATH;
-                return only(known ? context.other() : context.mob().getLastHurtByMob());
+                return only(known ? context.other() : context.user().getLastHurtByMob());
             });
             // Whoever the mob is fighting: the one it just hit, or else the one it's chasing.
             PLAIN.put("target", context -> only(targetOf(context)));
             // The other one in the event, whatever it was: the one it killed, who clicked it, who sent the signal.
             PLAIN.put("other", context -> only(context.other()));
-            PLAIN.put("nearest-player", context -> only(context.level().getNearestPlayer(context.mob().getX(), context.mob().getY(),
-                    context.mob().getZ(), 64, player -> player.isAlive() && !player.isSpectator())));
-            PLAIN.put("top-threat", context -> only(Threat.top(context.mob())));
-            PLAIN.put("everyone-fighting", context -> all(Threat.everyone(context.mob())));
-            PLAIN.put("minions", context -> all(Minions.of(context.mob())));
-            PLAIN.put("master", context -> only(Minions.masterOf(context.mob())));
+            PLAIN.put("nearest-player", context -> only(context.level().getNearestPlayer(context.user().getX(), context.user().getY(),
+                    context.user().getZ(), 64, player -> player != context.user() && player.isAlive() && !player.isSpectator())));
+            PLAIN.put("top-threat", context -> only(context.user() instanceof Mob mob ? Threat.top(mob) : null));
+            PLAIN.put("everyone-fighting", context -> all(fighting(context.user())));
+            PLAIN.put("minions", context -> all(Minions.of(context.user())));
+            PLAIN.put("master", context -> only(context.user() instanceof Mob mob ? Minions.masterOf(mob) : null));
 
             WITH_RANGE.put("players-within", blocks -> within(blocks, (mob, other) -> other instanceof Player));
             WITH_RANGE.put("mobs-within", blocks -> within(blocks, (mob, other) -> other instanceof Mob));
             WITH_RANGE.put("all-within", blocks -> within(blocks, (mob, other) -> true));
-            WITH_RANGE.put("allies-within", blocks -> within(blocks, Targeter::areAllies));
+            WITH_RANGE.put("allies-within", blocks -> within(blocks, Targeter::areFriends));
             WITH_RANGE.put("enemies-within", blocks -> within(blocks, Targeter::areEnemies));
             WITH_RANGE.put("in-front", blocks -> within(blocks, (mob, other) -> {
                 Vec3 ahead = Vec3.directionFromRotation(0, mob.getYHeadRot());
                 Vec3 there = other.position().subtract(mob.position()).multiply(1, 0, 1).normalize();
                 return ahead.dot(there) > 0.6; // about 50 degrees to both sides
             }));
+            WITH_RANGE.put("looking-at", blocks -> context -> List.of(lookedAt(context.user(), blocks)));
             WITH_RANGE.put("ahead", blocks -> context -> {
-                Vec3 spot = context.mob().position().add(Vec3.directionFromRotation(0, context.mob().getYHeadRot()).scale(blocks));
+                Vec3 spot = context.user().position().add(Vec3.directionFromRotation(0, context.user().getYHeadRot()).scale(blocks));
                 return List.of(Target.at(onGround(context.level(), spot)));
             });
         }
@@ -79,29 +87,65 @@ public interface Targeter {
         private Types() {}
     }
 
-    /** Whoever this mob is fighting, or null. */
+    /** Whoever the user is fighting, or null. For a player that's who they look at, or else who they fought last. */
     @Nullable
     static LivingEntity targetOf(SkillContext context) {
         boolean known = context.trigger() == Trigger.ATTACK || context.trigger() == Trigger.FIGHT;
-        return known ? context.other() : context.mob().getTarget();
+        if (known) return context.other();
+        if (context.user() instanceof Player player) {
+            LivingEntity seen = lookedAt(player, 32).entity();
+            if (seen != null) return seen;
+        }
+        return Minions.opponentOf(context.user());
     }
 
-    static boolean areAllies(Mob mob, LivingEntity other) {
-        return Factions.sameFaction(mob, other) || Minions.sameSide(mob, other);
+    /** The mob, player or block in the middle of the view. If there's nothing, the spot in the air at that distance. */
+    private static Target lookedAt(LivingEntity user, double blocks) {
+        Vec3 eyes = user.getEyePosition();
+        Vec3 end = eyes.add(user.getLookAngle().scale(blocks));
+        HitResult block = user.level().clip(new ClipContext(eyes, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, user));
+        EntityHitResult entity = ProjectileUtil.getEntityHitResult(user.level(), user, eyes, block.getLocation(),
+                user.getBoundingBox().expandTowards(user.getLookAngle().scale(blocks)).inflate(1),
+                other -> other instanceof LivingEntity living && living.isAlive() && !other.isSpectator(), 0.3f);
+        return entity != null ? Target.of((LivingEntity) entity.getEntity()) : Target.at(block.getLocation());
     }
 
-    private static boolean areEnemies(Mob mob, LivingEntity other) {
-        return !areAllies(mob, other)
-                && (other == mob.getTarget() || Factions.isHostile(mob, other) || Threat.everyone(mob).contains(other));
+    /** Everyone who is in a fight with this one. */
+    private static List<LivingEntity> fighting(LivingEntity user) {
+        if (user instanceof Mob mob) return Threat.everyone(mob);
+        return new ArrayList<>(user.level().getEntitiesOfClass(Mob.class, user.getBoundingBox().inflate(32), other -> other.isAlive() && other.getTarget() == user));
+    }
+
+    /** For "allies-within". To a player, all other players are allies. */
+    private static boolean areFriends(LivingEntity user, LivingEntity other) {
+        return isOnSameSide(user, other) || user instanceof Player && other instanceof Player;
+    }
+
+    /** True if the user's projectiles shouldn't hit that one. */
+    static boolean isOnSameSide(LivingEntity user, LivingEntity other) {
+        if (Factions.sameFaction(user, other) || Minions.sameSide(user, other)) return true;
+        if (!(user instanceof Player player)) return false;
+        return other instanceof OwnableEntity pet && player.getUUID().equals(pet.getOwnerUUID())
+                || other instanceof NpcEntity npc && npc.isHiredBy(player)
+                || other instanceof Player opponent && !player.canHarmPlayer(opponent);
+    }
+
+    private static boolean areEnemies(LivingEntity user, LivingEntity other) {
+        if (isOnSameSide(user, other)) return false;
+        if (other == Minions.opponentOf(user) || fighting(user).contains(other)) return true;
+        if (user instanceof Mob mob) return Factions.isHostile(mob, other);
+        // For a player: monsters, and mobs of a faction that doesn't like them.
+        if (!(other instanceof Mob mob)) return false;
+        return Factions.of(mob) != null ? Factions.isHostile(mob, user) : mob instanceof Enemy;
     }
 
     static Targeter playersWithin(double blocks) { return Types.WITH_RANGE.get("players-within").apply(blocks); }
 
     /** Everyone near the mob, except the mob itself. */
-    private static Targeter within(double blocks, BiPredicate<Mob, LivingEntity> wanted) {
+    private static Targeter within(double blocks, BiPredicate<LivingEntity, LivingEntity> wanted) {
         return context -> all(context.level().getEntitiesOfClass(LivingEntity.class,
-                context.mob().getBoundingBox().inflate(blocks), other -> other != context.mob() && other.isAlive()
-                        && !other.isSpectator() && other.distanceTo(context.mob()) <= blocks && wanted.test(context.mob(), other)));
+                context.user().getBoundingBox().inflate(blocks), other -> other != context.user() && other.isAlive()
+                        && !other.isSpectator() && other.distanceTo(context.user()) <= blocks && wanted.test(context.user(), other)));
     }
 
     private static List<Target> only(@Nullable LivingEntity entity) {
@@ -116,11 +160,11 @@ public interface Targeter {
     private static Targeter spots(double blocks, int amount, boolean random) {
         return context -> {
             List<Target> spots = new ArrayList<>();
-            RandomSource chance = context.mob().getRandom();
+            RandomSource chance = context.user().getRandom();
             for (int i = 0; i < amount; i++) {
                 double angle = random ? chance.nextDouble() * Math.PI * 2 : Math.PI * 2 * i / amount;
                 double distance = random ? blocks * Math.sqrt(chance.nextDouble()) : blocks;
-                Vec3 spot = context.mob().position().add(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
+                Vec3 spot = context.user().position().add(Math.cos(angle) * distance, 0, Math.sin(angle) * distance);
                 spots.add(Target.at(onGround(context.level(), spot)));
             }
             return spots;
@@ -175,10 +219,10 @@ public interface Targeter {
         List<String> picks = List.of("nearest", "farthest", "weakest", "random");
         if (!picks.contains(pick)) node.get("pick").error("pick must be one of " + String.join(", ", picks) + "." + Suggest.closest(pick, picks));
         node.finish();
-        return limit == Integer.MAX_VALUE ? targeter : context -> pick(targeter.find(context), limit, pick, context.mob());
+        return limit == Integer.MAX_VALUE ? targeter : context -> pick(targeter.find(context), limit, pick, context.user());
     }
 
-    private static List<Target> pick(List<Target> from, int limit, String how, Mob mob) {
+    private static List<Target> pick(List<Target> from, int limit, String how, LivingEntity mob) {
         List<Target> all = new ArrayList<>(from);
         Comparator<Target> byDistance = Comparator.comparingDouble(each -> each.position().distanceToSqr(mob.position()));
         switch (how) {

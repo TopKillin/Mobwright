@@ -21,7 +21,7 @@ import java.util.Set;
  * Cooldowns aren't saved with the world. They start over when the mob is loaded again.
  */
 public final class MobData {
-    public static final String FIRST_PHASE = "start";
+    public static final String FIRST_PHASE = "normal";
 
     private static final Codec<MobData> FULL = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.fieldOf("id").forGetter(MobData::id),

@@ -38,7 +38,7 @@ final class Auras {
 
     /** The same aura from the same mob starts over instead of counting double. */
     static void start(SkillContext context, Kind kind, LivingEntity target) {
-        ACTIVE.removeIf(each -> each.kind == kind && each.target == target && each.context.mob() == context.mob());
+        ACTIVE.removeIf(each -> each.kind == kind && each.target == target && each.context.user() == context.user());
         ACTIVE.add(new Active(context, kind, target));
     }
 
@@ -47,7 +47,7 @@ final class Auras {
         if (ACTIVE.isEmpty()) return;
         for (Active each : List.copyOf(ACTIVE)) {
             if (!ACTIVE.contains(each)) continue; // another one started it over in this same tick
-            LivingEntity mob = each.context.mob();
+            LivingEntity mob = each.context.user();
             boolean gone = mob.isRemoved() || !mob.isAlive() || each.target.isRemoved() || !each.target.isAlive()
                     || each.target.level() != mob.level();
             List<Target> target = List.of(Target.of(each.target));

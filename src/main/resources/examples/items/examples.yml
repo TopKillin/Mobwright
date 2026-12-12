@@ -1,0 +1,79 @@
+# Example items for Mobwright. Get one with /mobwright item give @s ember_blade
+# After a change, type /mobwright reload. Items that players already have are updated too.
+# You can use these ids everywhere an item is asked for: drops, equipment, give, prices of traders...
+
+# Dropped by the Ember Brute. Right-click to throw fire.
+ember_blade:
+  item: golden_sword          # the normal item it's made from
+  name: "&6Ember Blade"
+  lore:
+    - "Still warm."
+    - ""
+    - "&eRight-click: &7throw fire"
+  rarity: epic
+  durability: 800
+  stats: { damage: 8, attack-speed: 1.6 }
+  enchantments: { looting: 1 }
+  skills:
+    - when: attack
+      target: target
+      if: { chance: 25% }
+      do:
+        - ignite: 4
+    - when: use
+      cooldown: 4
+      do:
+        # Without a target it flies where you look.
+        - projectile:
+            particle: flame
+            speed: 22
+            range: 24
+            hit:
+              - damage: 6
+              - ignite: 3
+        - sound: entity.blaze.shoot
+
+# Just a thing to collect. "glow" makes it shine like something enchanted.
+ember_core:
+  item: magma_cream
+  name: "&6Ember Core"
+  lore: "&7A trader might want this."
+  glow: true
+
+# Clothes work while you wear them.
+brood_boots:
+  item: leather_boots
+  name: "&5Brood Boots"
+  color: "#4b2a5e"
+  unbreakable: true
+  stats: { armor: 2, speed: 10% }
+  skills:
+    - when: hurt
+      if: { chance: 20% }
+      target: attacker
+      cooldown: 3
+      do:
+        - effect: { id: poison, seconds: 4 }
+
+# Each use costs one. The wolf fights for whoever called it.
+wolf_whistle:
+  item: goat_horn
+  name: "&fWolf Whistle"
+  lore: "&7Calls a wolf to help you, once."
+  skills:
+    - when: use
+      cooldown: 20
+      do:
+        - take: wolf_whistle
+        - summon: helper_wolf
+        - sound: entity.wolf.howl
+
+hunters_stew:
+  item: rabbit_stew
+  name: "&aHunter's Stew"
+  food: { hunger: 8, saturation: 12 }
+  skills:
+    - when: consume
+      do:
+        - effect: { id: strength, seconds: 30 }
+        - effect: { id: night_vision, seconds: 60 }

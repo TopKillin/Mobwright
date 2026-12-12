@@ -2,13 +2,16 @@ package com.example.mobwright.mob;
 
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModAttachments;
+import com.example.mobwright.drop.DropTable;
 import com.example.mobwright.faction.Faction;
+import com.example.mobwright.item.ItemDefinition;
 import com.example.mobwright.npc.NpcDefinition;
 import com.example.mobwright.npc.NpcEntity;
 import com.example.mobwright.skill.Skill;
 import com.example.mobwright.skill.SkillRunner;
 import com.example.mobwright.skill.Trigger;
 import com.example.mobwright.spawner.SpawnerDefinition;
+import com.example.mobwright.spawning.SpawnRule;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -20,6 +23,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnGroupData;
@@ -55,6 +59,13 @@ public final class Mobs {
     /** The skills any mob can use. */
     public static Map<String, Skill.Shared> skills() { return lastLoad.skills(); }
 
+    public static Map<String, ItemDefinition> items() { return lastLoad.items(); }
+
+    /** The shared drop tables. */
+    public static Map<String, DropTable> drops() { return lastLoad.drops(); }
+
+    public static Map<String, SpawnRule> spawnRules() { return lastLoad.spawnRules(); }
+
     /** Where the files in use came from. This is config/mobwright, except in tests. */
     public static Path folder() { return folder; }
 
@@ -69,8 +80,8 @@ public final class Mobs {
         folder = from;
         lastLoad = MobLoader.load(folder, server.registryAccess(), lastLoad);
         BossBars.clear();
-        MobwrightMod.LOGGER.info("Loaded {} mobs, {} spawners and {} NPCs", lastLoad.mobs().size(), lastLoad.spawners().size(),
-                lastLoad.npcs().size());
+        MobwrightMod.LOGGER.info("Loaded {} mobs, {} items, {} spawners and {} NPCs", lastLoad.mobs().size(), lastLoad.items().size(),
+                lastLoad.spawners().size(), lastLoad.npcs().size());
         lastLoad.problems().forEach(problem -> MobwrightMod.LOGGER.warn("{}", problem));
         for (ServerLevel level : server.getAllLevels()) {
             for (Entity entity : level.getAllEntities()) {
@@ -93,7 +104,7 @@ public final class Mobs {
 
     /** Null if this is an ordinary mob. */
     @Nullable
-    public static MobData dataOf(Mob mob) {
+    public static MobData dataOf(LivingEntity mob) {
         return mob.hasData(ModAttachments.MOB) ? mob.getData(ModAttachments.MOB) : null;
     }
 
