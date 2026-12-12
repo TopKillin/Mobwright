@@ -30,6 +30,7 @@ import java.util.function.Consumer;
  *  - mob/      what a custom mob is, loading them, spawning them, their drops and boss bars
  *  - npc/      NPCs: what they are, talking to them, and saving changes from the editor
  *  - skill/    WHEN (Trigger), IF (Condition), WHO (Targeter), DO (Actions), and SkillRunner that runs it all
+ *  - faction/  groups that like or hate each other, and the reputation of players
  *  - spawner/  kinds of spawners, where they stand in the world, and making them work
  *  - link/     working together with the MagicSpells mod
  *  - model/    finding Blockbench files and skins
@@ -62,7 +63,7 @@ public class MobwrightMod {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("2");
+        PayloadRegistrar registrar = event.registrar("3");
         registrar.playToClient(PlayAnimationPayload.TYPE, PlayAnimationPayload.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Show.TYPE, DialogPayloads.Show.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Close.TYPE, DialogPayloads.Close.CODEC, MobwrightMod::toClient);
@@ -82,7 +83,9 @@ public class MobwrightMod {
     static void copyExamples(Path folder) {
         copyAll(folder.resolve("mobs"), "mobs/examples.yml");
         copyAll(folder.resolve("spawners"), "spawners/examples.yml");
-        copyAll(folder.resolve("npcs"), "npcs/old_tom.yml");
+        copyAll(folder.resolve("skills"), "skills/examples.yml");
+        copyAll(folder.resolve("factions"), "factions/examples.yml");
+        copyAll(folder.resolve("npcs"), "npcs/old_tom.yml", "npcs/village.yml");
         copyAll(folder.resolve("skins"), "skins/old_tom.png");
         copyAll(folder.resolve("models"), "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png");
     }

@@ -5,18 +5,21 @@ import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Suggest;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
  * A skill: WHEN something happens, IF the conditions are true, DO the steps to the target.
  *
+ * @param key      tells the skills of one mob apart, also after a restart
+ * @param trigger  null for a skill from the skills folder. Those only happen when another skill uses them
  * @param every    ticks between timer skills (only used by TIMER)
+ * @param signal   the signal it waits for (only used by SIGNAL)
+ * @param once     it happens only once in the mob's life
  * @param target   who the steps affect unless a step says otherwise. Null if every step chooses for itself
  * @param cooldown ticks before this mob can use the skill again
  */
-public record Skill(Trigger trigger, int every, List<Condition> conditions, @Nullable Targeter target,
-                    int cooldown, List<Step> steps) {
+public record Skill(String key, @Nullable Trigger trigger, int every, @Nullable String signal, boolean once,
+                    List<Condition> conditions, @Nullable Targeter target, int cooldown, List<Step> steps) {
 
     /**
      * One line under {@code do:}.
@@ -27,9 +30,23 @@ public record Skill(Trigger trigger, int every, List<Condition> conditions, @Nul
      */
     public record Step(@Nullable Action action, @Nullable Targeter target, int pause) {}
 
+    /** A skill from the skills folder, for any mob to use, and the file it came from. */
+    public record Shared(String file, Skill skill) {}
+
+    /** Reads an entry in a file in the skills folder. It's the same as in a mob, but without "when". */
+    @Nullable
+    public static Shared parseShared(String id, ConfigNode node, GameLookup lookup) {
+        if (!node.isMap()) {
+            node.error("a skill needs options under it, at least 'do:'");
+            return null;
+        }
+        if (node.has("when")) node.get("when").error("skills in this folder have no 'when'. Put that in the mob, with 'do: [ skill: " + id + " ]'");
+        return new Shared(node.file(), parseRest("shared/" + id, node, lookup, null, 0, null, true));
+    }
+
     /** Reads one entry under {@code skills:}. Problems are noted, and then the result must not be used. */
     @Nullable
-    public static Skill parse(ConfigNode node, GameLookup lookup) {
+    public static Skill parse(int number, ConfigNode node, GameLookup lookup) {
         if (!node.isMap()) {
             node.error("a skill starts with 'when:', like - when: hurt");
             return null;
@@ -49,21 +66,27 @@ public record Skill(Trigger trigger, int every, List<Condition> conditions, @Nul
         } else if (node.has("every") && trigger != null) {
             node.error("'every' only works with when: timer");
         }
+        String signal = null;
+        if (trigger == Trigger.SIGNAL) signal = node.requiredText("signal");
+        else if (node.has("signal") && trigger != null) node.error("'signal' only works with when: signal");
 
-        List<Condition> conditions = Condition.parseAll(node.get("if"));
+        Skill skill = parseRest(when + "#" + number, node, lookup, trigger, every, signal, false);
+        return trigger == null ? null : skill;
+    }
+
+    private static Skill parseRest(String key, ConfigNode node, GameLookup lookup, @Nullable Trigger trigger, int every,
+                                   @Nullable String signal, boolean shared) {
+        List<Condition> conditions = Condition.parseAll(node.get("if"), lookup);
         ConfigNode targetNode = node.get("target");
         Targeter target = targetNode == null ? null : Targeter.parse(targetNode);
         int cooldown = ticks(node.number("cooldown", 0, 0, 86400));
 
-        List<Step> steps = new ArrayList<>();
-        List<ConfigNode> items = node.items("do");
-        for (ConfigNode item : items) {
-            Step step = Actions.parseStep(item, lookup, targetNode != null);
-            if (step != null) steps.add(step);
-        }
-        if (items.isEmpty()) node.error("this skill does nothing. Add actions under 'do:'");
+        // A shared skill without a target gets the one of the skill that uses it.
+        List<Step> steps = Actions.parseSteps(node, "do", lookup, shared || targetNode != null);
+        if (node.items("do").isEmpty()) node.error("this skill does nothing. Add actions under 'do:'");
+        boolean once = node.bool("once", false);
         node.finish();
-        return trigger == null ? null : new Skill(trigger, every, conditions, target, cooldown, List.copyOf(steps));
+        return new Skill(key, trigger, every, signal, once, conditions, target, cooldown, steps);
     }
 
     /** Seconds to game ticks (20 per second). Anything above zero is at least one tick. */

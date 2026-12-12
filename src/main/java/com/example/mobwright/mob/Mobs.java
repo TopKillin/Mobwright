@@ -2,8 +2,10 @@ package com.example.mobwright.mob;
 
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModAttachments;
+import com.example.mobwright.faction.Faction;
 import com.example.mobwright.npc.NpcDefinition;
 import com.example.mobwright.npc.NpcEntity;
+import com.example.mobwright.skill.Skill;
 import com.example.mobwright.skill.SkillRunner;
 import com.example.mobwright.skill.Trigger;
 import com.example.mobwright.spawner.SpawnerDefinition;
@@ -48,6 +50,11 @@ public final class Mobs {
 
     public static Map<String, NpcDefinition> npcs() { return lastLoad.npcs(); }
 
+    public static Map<String, Faction> factions() { return lastLoad.factions(); }
+
+    /** The skills any mob can use. */
+    public static Map<String, Skill.Shared> skills() { return lastLoad.skills(); }
+
     /** Where the files in use came from. This is config/mobwright, except in tests. */
     public static Path folder() { return folder; }
 
@@ -71,7 +78,7 @@ public final class Mobs {
                 MobData data = entity instanceof Mob mob ? dataOf(mob) : null;
                 if (data == null) continue;
                 data.forgetCooldowns();
-                updateModel((Mob) entity);
+                prepare((Mob) entity);
             }
         }
         return lastLoad;
@@ -99,11 +106,23 @@ public final class Mobs {
 
     /** Counts mobs by custom id, or by normal id ("zombie") if there's no custom mob with that name. */
     public static int countNearby(ServerLevel level, String id, Vec3 center, double blocks) {
-        return level.getEntitiesOfClass(Mob.class, AABB.ofSize(center, blocks * 2, blocks * 2, blocks * 2), mob -> {
-            MobData data = dataOf(mob);
-            if (definitions().containsKey(id)) return data != null && data.id().equals(id);
-            return data == null && EntityType.getKey(mob.getType()).equals(ResourceLocation.tryParse(id));
-        }).size();
+        return level.getEntitiesOfClass(Mob.class, AABB.ofSize(center, blocks * 2, blocks * 2, blocks * 2), mob -> is(mob, id)).size();
+    }
+
+    /** True if this mob has this custom id, or this normal id ("zombie") if there's no custom mob with that name. */
+    static boolean is(Mob mob, String id) {
+        MobData data = dataOf(mob);
+        if (definitions().containsKey(id)) return data != null && data.id().equals(id);
+        return data == null && EntityType.getKey(mob.getType()).equals(ResourceLocation.tryParse(id));
+    }
+
+    /** Gives a mob that was just created or loaded what its file says but the game doesn't save. */
+    static void prepare(Mob mob) {
+        updateModel(mob);
+        MobData data = dataOf(mob);
+        if (data != null) data.home(mob);
+        MobDefinition definition = definitionOf(mob);
+        if (definition != null) definition.ai().apply(mob);
     }
 
     /** Tells players' games which model to show. They don't have the mob files, only the model files. */

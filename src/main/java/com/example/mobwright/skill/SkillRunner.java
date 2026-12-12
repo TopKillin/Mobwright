@@ -24,6 +24,8 @@ import java.util.List;
 public final class SkillRunner {
     /** Skills that set each other off stop after this many links (A hurts B, B's skill hurts A, ...). */
     private static final int MAX_DEPTH = 5;
+    /** Shared skills can use each other, but one that keeps using itself has to stop somewhere. */
+    private static final int MAX_NESTED = 16;
 
     private static final class Task {
         int ticksLeft;
@@ -48,6 +50,15 @@ public final class SkillRunner {
         }
     }
 
+    /** Another mob sent a signal. Only skills waiting for this one go off. */
+    public static void signal(Mob mob, String name, LivingEntity sender) {
+        MobDefinition definition = Mobs.definitionOf(mob);
+        if (definition == null) return;
+        for (Skill skill : definition.skills()) {
+            if (skill.trigger() == Trigger.SIGNAL && name.equals(skill.signal())) start(mob, skill, sender);
+        }
+    }
+
     /** Called every tick for every custom mob. */
     public static void tickTimers(Mob mob, MobDefinition definition) {
         for (Skill skill : definition.skills()) {
@@ -64,23 +75,34 @@ public final class SkillRunner {
         int depth = running == null ? 0 : running.depth() + 1;
         if (depth > MAX_DEPTH) return;
         SkillContext context = new SkillContext(mob, skill.trigger(), other, depth);
-        later(0, () -> begin(context, skill));
+        later(0, () -> begin(context, skill, List.of()));
     }
 
-    private static void begin(SkillContext context, Skill skill) {
+    /** One skill uses another, from the skills folder. Nothing happens if that isn't there (there was a warning already). */
+    static void use(SkillContext context, String id, List<Target> targets) {
+        Skill.Shared shared = Mobs.skills().get(id);
+        if (shared == null || context.nested() >= MAX_NESTED) return;
+        begin(context.deeper(), shared.skill(), targets);
+    }
+
+    /** @param given what it affects if the skill doesn't say */
+    private static void begin(SkillContext context, Skill skill, List<Target> given) {
         if (!canAct(context)) return;
-        MobData data = Mobs.dataOf(context.mob());
+        MobData data = Mobs.dataOf(context.mob()); // NPCs don't have any
         long now = context.level().getGameTime();
-        if (data == null || now < data.readyAt(skill)) return;
+        if (data != null && (now < data.readyAt(skill) || skill.once() && data.hasUsed(skill))) return;
         for (Condition condition : skill.conditions()) {
             if (!condition.test(context)) return;
         }
-        List<LivingEntity> targets = List.of();
+        List<Target> targets = given;
         if (skill.target() != null) {
             targets = skill.target().find(context);
             if (targets.isEmpty()) return; // nobody there: don't waste the cooldown
         }
-        if (skill.cooldown() > 0) data.setReadyAt(skill, now + skill.cooldown());
+        if (data != null) {
+            if (skill.cooldown() > 0) data.setReadyAt(skill, now + skill.cooldown());
+            if (skill.once()) data.setUsed(skill);
+        }
         runSteps(context, skill.steps(), targets, 0);
     }
 
@@ -88,10 +110,12 @@ public final class SkillRunner {
     public static void run(Mob mob, LivingEntity target, List<Skill.Step> steps) {
         if (steps.isEmpty()) return;
         SkillContext context = new SkillContext(mob, null, target, 0);
-        later(0, () -> runSteps(context, steps, List.of(target), 0));
+        later(0, () -> runSteps(context, steps, List.of(Target.of(target)), 0));
     }
 
-    private static void runSteps(SkillContext context, List<Skill.Step> steps, List<LivingEntity> targets, int from) {
+    static void runSteps(SkillContext context, List<Skill.Step> steps, List<Target> targets) { runSteps(context, steps, targets, 0); }
+
+    private static void runSteps(SkillContext context, List<Skill.Step> steps, List<Target> targets, int from) {
         SkillContext before = running;
         running = context;
         try {
@@ -105,11 +129,9 @@ public final class SkillRunner {
                     later(step.pause() - 1, () -> runSteps(context, steps, targets, next));
                     return;
                 }
-                for (LivingEntity target : step.target() == null ? targets : step.target().find(context)) {
-                    // Targets may have left or died since the skill started. The mob itself is fine: it may be dying.
-                    boolean here = !target.isRemoved() && target.level() == context.mob().level();
-                    if (target == context.mob() || here && target.isAlive()) step.action().run(context, target);
-                }
+                List<Target> affected = new ArrayList<>(step.target() == null ? targets : step.target().find(context));
+                affected.removeIf(target -> !isThere(context, target.entity()));
+                if (!affected.isEmpty()) step.action().runAll(context, affected);
             }
         } catch (RuntimeException e) {
             // One bad skill shouldn't take the whole server down.
@@ -117,6 +139,12 @@ public final class SkillRunner {
         } finally {
             running = before;
         }
+    }
+
+    /** Targets may have left or died since the skill started. The mob itself is fine: it may be dying. */
+    private static boolean isThere(SkillContext context, @Nullable LivingEntity target) {
+        if (target == null || target == context.mob()) return true;
+        return !target.isRemoved() && target.level() == context.mob().level() && target.isAlive();
     }
 
     /** A dead mob can only finish its death skills. */

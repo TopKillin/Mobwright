@@ -1,0 +1,54 @@
+# Three NPCs with a job. Place them with /mobwright npc place baker (and town_guard, sellsword).
+# They belong to the faction "town" in factions/examples.yml.
+
+baker:
+  name: "&eMira"
+  title: "&7Baker"
+  slim: true
+  faction: town
+  role:
+    type: trader
+    restock: 20               # minutes until sold out things are back
+    friend-discount: 25%      # for friends of her faction
+    trades:
+      - { item: 3 bread, price: 1 emerald }
+      - { item: 1 emerald, price: 20 wheat }                        # she buys wheat
+      - { item: cake, price: [3 emerald, milk_bucket], stock: 2 }   # two things to pay with
+      - { item: golden_carrot, price: 2 emerald, reputation: 20 }   # only if the town likes you
+  dialog:
+    start:
+      text: Fresh bread! Still warm!
+      answers:
+        - text: It smells wonderful
+          go-to: thanks
+        - text: How's my favourite baker?
+          min-reputation: 50        # only friends see this one
+          go-to: friend
+    thanks:
+      text: You should try the cake. It's all in the eggs.
+    friend:
+      text: Better now that you're here, {player}!
+# The button "What do you sell?" comes by itself.
+
+town_guard:
+  name: "&9Town Guard"
+  faction: town
+  equipment: { hand: iron_sword, head: iron_helmet, chest: iron_chestplate }
+  role:
+    type: guard
+    damage: 4
+    range: 16                 # blocks around its place
+    monsters: true            # ordinary monsters too, not just bandits
+  dialog: Keep your hands where I can see them.
+
+sellsword:
+  name: "&6Kell"
+  title: "&7Sword for hire"
+  equipment: { hand: stone_sword, chest: leather_chestplate }
+  role:
+    type: follower
+    price: 5 emerald
+    time: 10                  # minutes
+    fights: true
+    answer: I could use some help
+  dialog: Gold first. Then we talk. Well, emeralds.

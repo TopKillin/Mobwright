@@ -1,0 +1,20 @@
+# Groups of mobs and NPCs. Put "faction: town" in a mob or NPC to make it a member.
+# Members don't fight each other, and help each other when they're attacked.
+# Every player has a reputation with every faction, from -100 to 100. See yours with /mobwright reputation
+
+town:
+  name: "&aTownsfolk"
+  enemies: bandits            # several: [bandits, pirates]
+  start: 0                    # new players
+  hostile-below: -50          # with less than this you're attacked
+  friendly-from: 50           # from here on you're a friend
+  on-hurt: -5                 # when you hurt one of them
+  on-kill: -25                # when you kill one
+  on-enemy-kill: 3            # when you kill one of their enemies
+
+bandits:
+  name: "&cBandits"
+  start: -60                  # they attack everyone they don't know
+  hostile-below: -50
+  on-hurt: 0
+  on-kill: -5

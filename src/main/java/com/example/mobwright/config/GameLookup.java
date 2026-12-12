@@ -20,19 +20,34 @@ import java.util.Optional;
 
 /** Turns names from the mob files ("iron_axe", "minecraft:poison") into real game things. */
 public final class GameLookup {
-    /** A mob named by a summon action. Checked after all files are loaded, since it may be defined later. */
-    public record MobReference(ConfigNode node, String id) {}
+    /** The name of something from another file. Checked after all files are loaded, since it may be defined later. */
+    public record Reference(ConfigNode node, String id) {}
 
     private final HolderLookup.Provider registries;
-    private final List<MobReference> mobReferences = new ArrayList<>();
+    private final List<Reference> mobReferences = new ArrayList<>();
+    private final List<Reference> skillReferences = new ArrayList<>();
+    private final List<Reference> factionReferences = new ArrayList<>();
 
     public GameLookup(HolderLookup.Provider registries) {
         this.registries = registries;
     }
 
-    public List<MobReference> mobReferences() { return mobReferences; }
+    public List<Reference> mobReferences() { return mobReferences; }
+    public List<Reference> skillReferences() { return skillReferences; }
+    public List<Reference> factionReferences() { return factionReferences; }
 
-    public void addMobReference(ConfigNode node, String id) { mobReferences.add(new MobReference(node, id)); }
+    public void addMobReference(ConfigNode node, String id) { mobReferences.add(new Reference(node, id)); }
+    public void addSkillReference(ConfigNode node, String id) { skillReferences.add(new Reference(node, id)); }
+
+    public void addFactionReference(ConfigNode node, String id) { factionReferences.add(new Reference(node, id)); }
+
+    /** Reads the {@code faction} option. Null if it isn't there. */
+    @Nullable
+    public String faction(ConfigNode options) {
+        String id = options.text("faction", null);
+        if (id != null) addFactionReference(options.get("faction"), id);
+        return id;
+    }
 
     /** Finds an entry in one of the game's registries, noting a problem on {@code node} if there's no such thing. */
     @Nullable
@@ -60,7 +75,27 @@ public final class GameLookup {
     @Nullable
     public ItemStack item(ConfigNode node) {
         String text = node.asText();
+        return text == null ? null : item(node, text);
+    }
+
+    /** An item with how many in front of it, like {@code 3 bread}. Just {@code bread} is one. */
+    @Nullable
+    public ItemStack amountOfItem(ConfigNode node) {
+        String text = node.asText();
         if (text == null) return null;
+        String[] parts = text.matches("\\d{1,4} +.+") ? text.split(" +", 2) : new String[]{"1", text};
+        ItemStack stack = item(node, parts[1]);
+        if (stack == null) return null;
+        int amount = Integer.parseInt(parts[0]);
+        if (amount < 1 || amount > stack.getMaxStackSize()) {
+            node.error("the amount of " + parts[1] + " must be between 1 and " + stack.getMaxStackSize());
+            return null;
+        }
+        return stack.copyWithCount(amount);
+    }
+
+    @Nullable
+    private ItemStack item(ConfigNode node, String text) {
         String plainId = text.split("\\[", 2)[0];
         ResourceLocation id = ResourceLocation.tryParse(plainId);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {

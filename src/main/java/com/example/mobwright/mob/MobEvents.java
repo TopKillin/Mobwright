@@ -7,6 +7,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -24,6 +25,7 @@ import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingExperienceDropEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
@@ -61,7 +63,7 @@ public final class MobEvents {
     @SubscribeEvent
     static void onJoinLevel(EntityJoinLevelEvent event) {
         if (!event.getLevel().isClientSide && event.getEntity() instanceof Mob mob && Mobs.dataOf(mob) != null) {
-            Mobs.updateModel(mob);
+            Mobs.prepare(mob);
         }
     }
 
@@ -74,6 +76,9 @@ public final class MobEvents {
         if (definition == null) return;
         if (definition.fireProof()) mob.clearFire();
         if (definition.bossBar() != null) BossBars.track(mob, definition.bossBar());
+        LivingEntity target = mob.getTarget();
+        Trigger change = Mobs.dataOf(mob).updateFight(target != null && target.isAlive());
+        if (change != null) SkillRunner.fire(mob, change, target);
         SkillRunner.tickTimers(mob, definition);
     }
 
@@ -99,10 +104,21 @@ public final class MobEvents {
         }
     }
 
+    @SubscribeEvent
+    static void onInteract(PlayerInteractEvent.EntityInteract event) {
+        if (!event.getLevel().isClientSide && event.getHand() == InteractionHand.MAIN_HAND && event.getTarget() instanceof Mob mob) {
+            SkillRunner.fire(mob, Trigger.INTERACT, event.getEntity());
+        }
+    }
+
     /** Last in line, so this only counts deaths that no other mod prevented. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     static void onDeath(LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof Mob mob) || mob.level().isClientSide || mob.isRemoved()) return;
+        if (event.getEntity().level().isClientSide) return;
+        if (event.getSource().getEntity() instanceof Mob winner && winner != event.getEntity()) {
+            SkillRunner.fire(winner, Trigger.KILL, event.getEntity());
+        }
+        if (!(event.getEntity() instanceof Mob mob) || mob.isRemoved()) return;
         MobDefinition definition = Mobs.definitionOf(mob);
         if (definition == null) return;
         if (!definition.keepNormalDrops()) mob.lootTable = BuiltInLootTables.EMPTY;

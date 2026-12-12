@@ -1,0 +1,52 @@
+# Skills that any mob can use. Use one in a mob with "- skill: ground_slam".
+# They're written like the skills inside a mob, but without "when". Without a "target", they affect the target of the
+# skill that uses them. They can have their own "if" and "cooldown" too.
+
+# Needs a model with an animation called "slam". Other mobs just skip that part.
+ground_slam:
+  do:
+    - animation: slam
+    - wait: 0.7               # the moment the fists reach the ground
+    - sound: { id: entity.generic.explode, volume: 0.8, pitch: 0.7 }
+    - particles: { id: flame, amount: 15, spread: 0.2, speed: 0.05 }
+      target: { ring: 3, amount: 12 }       # 12 places in a circle around the mob
+    - damage: 6
+      target: { players-within: 5 }
+    - launch: 0.6
+      target: { players-within: 5 }
+
+# A ball of fire that follows you a little.
+fire_bolt:
+  do:
+    - sound: { id: entity.blaze.shoot, volume: 0.7 }
+    - projectile:
+        particle: flame
+        speed: 14             # blocks per second
+        range: 24
+        homing: 0.08          # 0 = straight ahead, 1 = can't be dodged
+        hit:                  # happens to whoever it hits
+          - damage: 5
+          - ignite: 3
+        end:                  # happens where it stops
+          - particles: { id: lava, amount: 8 }
+
+# Three bolts next to each other.
+frost_fan:
+  do:
+    - projectile:
+        particle: snowflake
+        amount: 3
+        spread: 15            # degrees between them
+        hit:
+          - damage: 3
+          - effect: { id: slowness, seconds: 3, level: 2 }
+
+# Hurts again and again for a while.
+bleeding:
+  do:
+    - aura:
+        seconds: 4
+        every: 1
+        do:
+          - damage: 1
+          - particles: { id: damage_indicator, amount: 3 }

@@ -2,6 +2,7 @@ package com.example.mobwright.npc;
 
 import com.example.mobwright.ModAttachments;
 import com.example.mobwright.ModEntities;
+import com.example.mobwright.faction.Factions;
 import com.example.mobwright.mob.Mobs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -11,6 +12,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -18,28 +20,41 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.MoveTowardsRestrictionGoal;
-import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
+import net.minecraft.world.entity.ai.util.LandRandomPos;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
- * An NPC in the world. It only remembers which NPC it is and where it belongs. Everything else comes from its
+ * An NPC in the world. It only remembers which NPC it is, where it belongs and how its job is going. Everything else comes from its
  * {@link NpcDefinition}, so changing the file changes all of them.
  */
-public class NpcEntity extends PathfinderMob {
+public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     // Synced to players' games, which don't have the NPC files.
     private static final EntityDataAccessor<String> SKIN = SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> PLAYER_SKIN = SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.STRING);
@@ -50,13 +65,22 @@ public class NpcEntity extends PathfinderMob {
     @Nullable private BlockPos home;
     private float homeYaw;
 
+    // Traders: how often each thing was sold, and when everything is back in stock.
+    private final Map<String, Integer> sold = new HashMap<>();
+    private long restockAt;
+
+    // Followers: who hired it and until when. 0 is forever.
+    @Nullable private UUID bossId;
+    private long hiredUntil;
+    private boolean waiting;
+
     public NpcEntity(EntityType<? extends NpcEntity> type, Level level) {
         super(type, level);
         for (EquipmentSlot slot : EquipmentSlot.values()) setDropChance(slot, 0);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
-        return createMobAttributes().add(Attributes.MOVEMENT_SPEED, 0.25);
+        return createMobAttributes().add(Attributes.MOVEMENT_SPEED, 0.25).add(Attributes.ATTACK_DAMAGE, 3);
     }
 
     @Override
@@ -88,6 +112,15 @@ public class NpcEntity extends PathfinderMob {
     @Nullable
     public NpcDefinition definition() { return Mobs.npcs().get(npcId); }
 
+    @Nullable
+    Role role() {
+        NpcDefinition npc = definition();
+        return npc == null ? null : npc.role();
+    }
+
+    @Nullable
+    BlockPos home() { return home; }
+
     /** Puts a new one in the world. Returns null if the game refused. */
     @Nullable
     public static NpcEntity place(ServerLevel level, NpcDefinition definition, Vec3 position, float yaw) {
@@ -117,9 +150,21 @@ public class NpcEntity extends PathfinderMob {
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             if (slot != EquipmentSlot.BODY) setItemSlot(slot, npc.equipment().getOrDefault(slot, ItemStack.EMPTY).copy());
         }
-        if (npc.wander() > 0 && home != null) restrictTo(home, npc.wander());
-        else clearRestriction();
-        if (npc.wander() == 0) getNavigation().stop();
+        clearRestriction();
+        double damage = 3;
+        double sight = 16;
+        if (npc.role() instanceof Role.Guard guard) {
+            damage = guard.damage();
+            sight = guard.range() + 4;
+            // It doesn't let itself be lured away.
+            if (home != null) restrictTo(home, guard.range() + 4);
+        } else if (npc.role() instanceof Role.Follower follower) {
+            damage = follower.damage();
+        }
+        getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(damage);
+        getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(sight);
+        if (!(npc.role() instanceof Role.Follower)) bossId = null;
+        if (!fights()) setTarget(null);
     }
 
     @Override
@@ -134,6 +179,17 @@ public class NpcEntity extends PathfinderMob {
         tag.putString("Npc", npcId);
         if (home != null) tag.putLong("Home", home.asLong());
         tag.putFloat("HomeYaw", homeYaw);
+        if (!sold.isEmpty()) {
+            CompoundTag counts = new CompoundTag();
+            sold.forEach(counts::putInt);
+            tag.put("Sold", counts);
+            tag.putLong("RestockAt", restockAt);
+        }
+        if (bossId != null) {
+            tag.putUUID("Boss", bossId);
+            tag.putLong("HiredUntil", hiredUntil);
+            tag.putBoolean("Waiting", waiting);
+        }
     }
 
     @Override
@@ -142,6 +198,13 @@ public class NpcEntity extends PathfinderMob {
         npcId = tag.getString("Npc");
         home = tag.contains("Home") ? BlockPos.of(tag.getLong("Home")) : null;
         homeYaw = tag.getFloat("HomeYaw");
+        sold.clear();
+        CompoundTag counts = tag.getCompound("Sold");
+        for (String key : counts.getAllKeys()) sold.put(key, counts.getInt(key));
+        restockAt = tag.getLong("RestockAt");
+        bossId = tag.hasUUID("Boss") ? tag.getUUID("Boss") : null;
+        hiredUntil = tag.getLong("HiredUntil");
+        waiting = tag.getBoolean("Waiting");
     }
 
     // ------------------------------------------------------------------ talking
@@ -160,36 +223,149 @@ public class NpcEntity extends PathfinderMob {
         return InteractionResult.CONSUME;
     }
 
+    // ------------------------------------------------------------------ trading
+
+    /** How many times this was bought since the last restock. */
+    int sold(String trade) {
+        if (!sold.isEmpty() && level().getGameTime() >= restockAt) sold.clear();
+        return sold.getOrDefault(trade, 0);
+    }
+
+    void countSale(String trade, int restockTicks) {
+        int before = sold(trade);
+        if (sold.isEmpty()) restockAt = level().getGameTime() + restockTicks;
+        sold.put(trade, before + 1);
+    }
+
+    // ------------------------------------------------------------------ being hired
+
+    boolean isHired() { return bossId != null; }
+
+    /** The player who hired it. Null if nobody did, or while that player isn't in this world. */
+    @Nullable
+    ServerPlayer boss() {
+        return bossId != null && level().getPlayerByUUID(bossId) instanceof ServerPlayer player && player.isAlive() ? player : null;
+    }
+
+    boolean isWaiting() { return waiting; }
+
+    void setWaiting(boolean waiting) { this.waiting = waiting; }
+
+    void hire(ServerPlayer player, Role.Follower job) {
+        if (isHired()) return; // someone else was faster
+        ItemStack price = job.price();
+        if (price != null && !player.hasInfiniteMaterials()) {
+            Predicate<ItemStack> fits = item -> ItemStack.isSameItemSameComponents(item, price);
+            if (player.getInventory().clearOrCountMatchingItems(fits, 0, player.inventoryMenu.getCraftSlots()) < price.getCount()) {
+                player.displayClientMessage(Component.literal("You need " + price.getCount() + " ").append(price.getHoverName()), true);
+                return;
+            }
+            player.getInventory().clearOrCountMatchingItems(fits, price.getCount(), player.inventoryMenu.getCraftSlots());
+            player.containerMenu.broadcastChanges();
+        }
+        bossId = player.getUUID();
+        hiredUntil = job.ticks() == 0 ? 0 : level().getGameTime() + job.ticks();
+        waiting = false;
+        player.displayClientMessage(Component.empty().append(getDisplayName()).append(" follows you now"), true);
+    }
+
+    /** It goes back to where it came from. */
+    void dismiss() {
+        ServerPlayer boss = boss();
+        if (boss != null) boss.displayClientMessage(Component.empty().append(getDisplayName()).append(" goes home"), true);
+        bossId = null;
+        setTarget(null);
+    }
+
+    void appearAt(Vec3 spot) {
+        getNavigation().stop();
+        moveTo(spot.x, spot.y, spot.z, getYRot(), getXRot());
+    }
+
+    /** It would lose its boss and never find its way back. */
+    @Override
+    public boolean canUsePortal(boolean allowPassengers) { return false; }
+
+    // ------------------------------------------------------------------ fighting
+
+    boolean fights() { return role() instanceof Role.Guard || role() instanceof Role.Follower follower && follower.fights(); }
+
+    /** Whom a guard attacks on sight. */
+    boolean guardsAgainst(LivingEntity other) {
+        if (!(role() instanceof Role.Guard guard)) return false;
+        if (Factions.isHostile(this, other)) return true;
+        if (!guard.monsters() || !(other instanceof Enemy) || Factions.of(other) != null) return false;
+        // Hitting a creeper with a sword only gets the place it protects blown up.
+        if (other instanceof Creeper && !JobGoals.hasBow(this)) return false;
+        return !(other instanceof NeutralMob neutral) || neutral.isAngry();
+    }
+
+    @Override
+    public void performRangedAttack(LivingEntity target, float power) {
+        ItemStack bow = getMainHandItem();
+        AbstractArrow arrow = ProjectileUtil.getMobArrow(this, new ItemStack(Items.ARROW), power, bow);
+        double x = target.getX() - getX();
+        double z = target.getZ() - getZ();
+        double y = target.getY(0.3333) - arrow.getY() + Math.sqrt(x * x + z * z) * 0.2;
+        arrow.shoot(x, y, z, 1.6f, 4);
+        // Damage goes up with speed, so this makes "damage: 3" mean about 3.
+        arrow.setBaseDamage(getAttributeBaseValue(Attributes.ATTACK_DAMAGE) / 1.6);
+        playSound(SoundEvents.ARROW_SHOOT, 1, 1 / (getRandom().nextFloat() * 0.4f + 0.8f));
+        level().addFreshEntity(arrow);
+    }
+
+    GoalSelector targetGoals() { return targetSelector; }
+
     // ------------------------------------------------------------------ behaviour
+
+    /** How far from its place it may be when nothing is going on. */
+    int wanderRange() {
+        NpcDefinition npc = definition();
+        return npc == null ? 0 : npc.wander();
+    }
 
     @Override
     protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(1, new TalkGoal());
-        goalSelector.addGoal(2, new MoveTowardsRestrictionGoal(this, 1));
-        goalSelector.addGoal(3, new WaterAvoidingRandomStrollGoal(this, 0.8) {
+        goalSelector.addGoal(1, new JobGoals.Sword(this));
+        goalSelector.addGoal(1, new JobGoals.Bow(this));
+        goalSelector.addGoal(2, new TalkGoal());
+        goalSelector.addGoal(3, new JobGoals.FollowBoss(this));
+        goalSelector.addGoal(3, new JobGoals.GoHome(this));
+        JobGoals.addTo(this);
+        goalSelector.addGoal(4, new RandomStrollGoal(this, 0.8) {
             @Override
-            public boolean canUse() {
-                NpcDefinition npc = definition();
-                return npc != null && npc.wander() > 0 && super.canUse();
+            public boolean canUse() { return wanderRange() > 0 && !isHired() && super.canUse(); }
+
+            @Override
+            @Nullable
+            protected Vec3 getPosition() {
+                Vec3 spot = LandRandomPos.getPos(NpcEntity.this, Math.min(10, wanderRange()), 4);
+                return spot != null && home != null && home.closerToCenterThan(spot, wanderRange()) ? spot : null;
             }
         });
-        goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8, 1) {
+        goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8, 1) {
             @Override
             public boolean canUse() {
                 NpcDefinition npc = definition();
                 return npc != null && npc.lookAtPlayers() && super.canUse();
             }
         });
-        goalSelector.addGoal(5, new FaceHomeGoal());
+        goalSelector.addGoal(6, new FaceHomeGoal());
     }
 
-    /** Stands still and looks at whoever it's talking to. */
+    /** Stands still and looks at whoever it's talking to or trading with. */
     private class TalkGoal extends Goal {
         TalkGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
 
+        @Nullable
+        private Player other() {
+            ServerPlayer listener = Conversations.listenerOf(NpcEntity.this);
+            return listener != null ? listener : Shop.customerOf(NpcEntity.this);
+        }
+
         @Override
-        public boolean canUse() { return Conversations.listenerOf(NpcEntity.this) != null; }
+        public boolean canUse() { return other() != null; }
 
         @Override
         public void start() { getNavigation().stop(); }
@@ -199,7 +375,7 @@ public class NpcEntity extends PathfinderMob {
 
         @Override
         public void tick() {
-            ServerPlayer player = Conversations.listenerOf(NpcEntity.this);
+            Player player = other();
             if (player != null) getLookControl().setLookAt(player, 30, 30);
         }
     }
@@ -210,8 +386,7 @@ public class NpcEntity extends PathfinderMob {
 
         @Override
         public boolean canUse() {
-            NpcDefinition npc = definition();
-            return npc != null && npc.wander() == 0;
+            return definition() != null && wanderRange() == 0 && !isHired();
         }
 
         @Override
@@ -240,9 +415,16 @@ public class NpcEntity extends PathfinderMob {
 
     @Override
     public void aiStep() {
+        updateSwingTime();
         super.aiStep();
-        if (!level().isClientSide && !canBeHurt()) clearFire();
+        if (level().isClientSide) return;
+        if (!canBeHurt()) clearFire();
+        if (isHired() && hiredUntil > 0 && level().getGameTime() >= hiredUntil) dismiss();
     }
+
+    /** Nobody wastes time on attacking one that can't be hurt. */
+    @Override
+    public boolean canBeSeenAsEnemy() { return canBeHurt() && super.canBeSeenAsEnemy(); }
 
     @Override
     public boolean ignoreExplosion(Explosion explosion) { return !level().isClientSide && !canBeHurt(); }

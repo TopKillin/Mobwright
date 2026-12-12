@@ -1,26 +1,84 @@
 package com.example.mobwright.mob;
 
 import com.example.mobwright.skill.Skill;
+import com.example.mobwright.skill.Trigger;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Mob;
+
+import javax.annotation.Nullable;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
- * The note stuck to every custom mob: which mob from the files it is.
- * Only the id is saved with the world. Cooldowns start over when the mob is loaded again.
+ * The note stuck to every custom mob: which mob from the files it is, its phase, and which one-time skills it used.
+ * Cooldowns aren't saved with the world. They start over when the mob is loaded again.
  */
 public final class MobData {
-    public static final Codec<MobData> CODEC = Codec.STRING.xmap(MobData::new, MobData::id);
+    public static final String FIRST_PHASE = "start";
+
+    private static final Codec<MobData> FULL = RecordCodecBuilder.create(instance -> instance.group(
+            Codec.STRING.fieldOf("id").forGetter(MobData::id),
+            Codec.STRING.optionalFieldOf("phase", FIRST_PHASE).forGetter(MobData::phase),
+            Codec.STRING.listOf().optionalFieldOf("used", List.of()).forGetter(data -> List.copyOf(data.used)),
+            BlockPos.CODEC.optionalFieldOf("home").forGetter(data -> Optional.ofNullable(data.home))
+    ).apply(instance, MobData::new));
+    /** Older worlds only have the id. */
+    public static final Codec<MobData> CODEC = Codec.withAlternative(FULL, Codec.STRING, MobData::new);
 
     private final String id;
+    private String phase;
+    /** Keys of the skills with "once: true" that already happened. */
+    private final Set<String> used;
     private final Map<Skill, Long> readyAt = new HashMap<>();
+    @Nullable private BlockPos home;
+    /** How many ticks ago it last had a target, or -1 if it isn't fighting. Not saved. */
+    private int calmTicks = -1;
 
-    public MobData(String id) {
+    public MobData(String id) { this(id, FIRST_PHASE, List.of(), Optional.empty()); }
+
+    private MobData(String id, String phase, List<String> used, Optional<BlockPos> home) {
         this.id = id;
+        this.phase = phase;
+        this.used = new HashSet<>(used);
+        this.home = home.orElse(null);
     }
 
     public String id() { return id; }
+
+    /** Any name the files use. Skills can wait for it, so a boss can fight differently when it's nearly dead. */
+    public String phase() { return phase; }
+
+    public void setPhase(String phase) { this.phase = phase; }
+
+    /** Where it was first seen. */
+    BlockPos home(Mob mob) {
+        if (home == null) home = mob.blockPosition();
+        return home;
+    }
+
+    /** Notices the start and end of a fight. Mobs often lose their target for a moment, so the end takes a second. */
+    @Nullable
+    Trigger updateFight(boolean hasTarget) {
+        if (hasTarget) {
+            boolean started = calmTicks < 0;
+            calmTicks = 0;
+            return started ? Trigger.FIGHT : null;
+        }
+        if (calmTicks < 0 || ++calmTicks < 20) return null;
+        calmTicks = -1;
+        return Trigger.CALM;
+    }
+
+    public boolean hasUsed(Skill skill) { return used.contains(skill.key()); }
+
+    public void setUsed(Skill skill) { used.add(skill.key()); }
 
     /** The game time at which this mob may use the skill again. */
     public long readyAt(Skill skill) { return readyAt.getOrDefault(skill, 0L); }

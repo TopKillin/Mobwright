@@ -18,6 +18,7 @@ ember_brute:
   scale: 1.2                  # bigger body and bigger hitbox
   fire-proof: true            # also keeps it from burning in daylight
   despawn: false              # stays even when all players are far away
+  threat: true                # attacks whoever did the most damage
   boss-bar: { color: red, segments: 10, range: 40 }   # or just: boss-bar: true
 
   skills:
@@ -27,19 +28,30 @@ ember_brute:
       do:
         - ignite: 3
 
-    # Below half health it sometimes answers a hit with a ground slam.
+    # Every few seconds it throws fire at whoever it's fighting. The skill itself is in skills/examples.yml.
+    - when: timer
+      every: 5
+      if: { target-beyond: 5, sees-target: true }
+      target: target
+      do:
+        - skill: fire_bolt
+
+    # At half health it gets angry. "once" means this happens only one time.
     - when: hurt
-      if: { health-below: 50%, chance: 0.3, players-nearby: 6 }
+      if: { health-below: 50% }
+      once: true
+      do:
+        - phase: angry
+        - stats: { speed: 0.28, damage: 11 }
+        - title: { text: "&6The Brute rages!", seconds: 2 }
+          target: { players-within: 24 }
+
+    # From then on it answers hits with a ground slam.
+    - when: hurt
+      if: { phase: angry, chance: 0.4, players-nearby: 6 }
       cooldown: 8
       do:
-        - animation: slam
-        - wait: 0.7           # the moment the fists reach the ground
-        - sound: { id: entity.generic.explode, volume: 0.8, pitch: 0.7 }
-        - particles: { id: flame, amount: 60, spread: 1.5, speed: 0.05 }
-        - damage: 6
-          target: { players-within: 5 }
-        - launch: 0.6
-          target: { players-within: 5 }
+        - skill: ground_slam
 
     # With the MagicSpells mod installed, mobs can cast its spells. Remove the # signs to try it.
     # - when: timer
@@ -118,3 +130,64 @@ broodling:
   scale: 0.6
   keep-normal-drops: false
   xp: 1
+
+# A gang. They belong to the faction "bandits" (factions/examples.yml), so they fight the town's guards.
+bandit:
+  base: vindicator
+  name: "&cBandit"
+  show-name: false
+  health: 20
+  damage: 2                   # the axe adds its own damage
+  faction: bandits
+  equipment: { hand: stone_axe }
+  skills:
+    - when: attack
+      if: { chance: 25% }
+      target: target
+      do:
+        - skill: bleeding
+    # The chief calls: everyone who hears it runs faster for a while.
+    - when: signal
+      signal: charge
+      target: self
+      do:
+        - effect: { id: speed, seconds: 5, level: 2 }
+  drops:
+    - { item: emerald, chance: 40% }
+
+bandit_chief:
+  base: vindicator
+  name: "&4Bandit Chief"
+  health: 50
+  damage: 4
+  faction: bandits
+  threat: true
+  equipment: { hand: iron_axe, head: chainmail_helmet }
+  skills:
+    - when: fight             # it noticed someone
+      cooldown: 20
+      do:
+        - sound: { id: event.raid.horn, volume: 2 }
+        - summon: { mob: bandit, amount: 2, radius: 4 }
+        - signal: charge
+    - when: timer
+      every: 6
+      if: { target-beyond: 4, target-within: 12 }
+      target: target
+      do:
+        - leap: { strength: 1.1, height: 0.45 }
+    - when: death             # without their chief they run
+      target: minions
+      do:
+        - vanish: true
+  xp: 15
+  drops:
+    - { item: emerald, amount: 3-6 }
+
+# Any mob can get new behaviour. "goals" is what it does and "targets" is who it attacks, the most important first.
+grumpy_cow:
+  base: cow
+  name: "&fGrumpy Cow"
+  damage: 4
+  goals: [swim, melee: 1.5, stroll, look-at-players, look-around]
+  targets: [attackers]

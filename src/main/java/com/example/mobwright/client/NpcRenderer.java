@@ -20,6 +20,7 @@ import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.BowItem;
 import net.minecraft.world.level.block.entity.SkullBlockEntity;
 
 import javax.annotation.Nullable;
@@ -50,6 +51,7 @@ final class NpcRenderer extends MobRenderer<NpcEntity, PlayerModel<NpcEntity>> {
         PlayerSkin borrowed = playerSkin(npc);
         model = (borrowed == null ? npc.isSlim() : borrowed.model() == PlayerSkin.Model.SLIM) ? slim : wide;
         model.rightArmPose = npc.getMainHandItem().isEmpty() ? HumanoidModel.ArmPose.EMPTY : HumanoidModel.ArmPose.ITEM;
+        if (npc.isAggressive() && npc.getMainHandItem().getItem() instanceof BowItem) model.rightArmPose = HumanoidModel.ArmPose.BOW_AND_ARROW;
         model.leftArmPose = npc.getOffhandItem().isEmpty() ? HumanoidModel.ArmPose.EMPTY : HumanoidModel.ArmPose.ITEM;
         super.render(npc, yaw, partialTick, pose, buffers, light);
     }

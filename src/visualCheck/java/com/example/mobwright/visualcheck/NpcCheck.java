@@ -30,9 +30,10 @@ final class NpcCheck {
         this.minecraft = minecraft;
     }
 
-    private record Step(int pause, Runnable work) {}
+    record Step(int pause, Runnable work) {}
 
-    void addSteps(int tick) {
+    /** Returns the tick at which it's done. */
+    int addSteps(int tick) {
         Path file = MobwrightMod.folder().resolve("npcs/old_tom.yml");
         Step[] steps = {
                 new Step(0, () -> {
@@ -122,20 +123,20 @@ final class NpcCheck {
                 }),
                 new Step(5, () -> press("Close")),
                 new Step(5, () -> expect(minecraft.screen == null, "the second Close works")),
-                new Step(5, minecraft::stop),
         };
         for (Step step : steps) {
             tick += step.pause();
             check.at(tick, step.work());
         }
+        return tick + 5;
     }
 
-    private void place(String id, double x) {
+    void place(String id, double x) {
         check.command("execute in overworld positioned " + x + " -60 4.5 rotated 180 0 run mobwright npc place " + id);
     }
 
     /** Like a right-click: the game tells the server, and the server decides what happens. */
-    private void click(String name) {
+    void click(String name) {
         for (Entity entity : minecraft.level.entitiesForRendering()) {
             if (entity instanceof NpcEntity && entity.getName().getString().equals(name)) {
                 minecraft.gameMode.interactAt(minecraft.player, entity, new EntityHitResult(entity), InteractionHand.MAIN_HAND);
@@ -150,7 +151,7 @@ final class NpcCheck {
         if (minecraft.screen != null) minecraft.screen.keyPressed(key, 0, 0);
     }
 
-    private void press(String label) {
+    void press(String label) {
         if (minecraft.screen != null) {
             for (var child : minecraft.screen.children()) {
                 if (child instanceof AbstractButton button && button.active && button.getMessage().getString().equals(label)) {
@@ -166,12 +167,12 @@ final class NpcCheck {
         return minecraft.screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).skip(index).findFirst().orElseThrow();
     }
 
-    private static void expect(boolean ok, String what) {
+    static void expect(boolean ok, String what) {
         if (ok) LOGGER.info("VISUAL CHECK: ok, {}", what);
         else LOGGER.error("VISUAL CHECK FAILED: expected that {}", what);
     }
 
-    private static void write(String file, String text) {
+    static void write(String file, String text) {
         try {
             Files.writeString(MobwrightMod.folder().resolve(file), text);
         } catch (IOException e) {

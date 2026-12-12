@@ -59,8 +59,12 @@ public final class VisualCheck {
     public VisualCheck() {
         NeoForge.EVENT_BUS.addListener(this::onTick);
         int tick = 40;
-        if (!"npcs".equals(System.getProperty("visualCheck.only"))) tick = mobsAndSpells();
-        new NpcCheck(this, minecraft).addSteps(tick);
+        String only = System.getProperty("visualCheck.only", "");
+        if (only.isEmpty()) tick = mobsAndSpells();
+        NpcCheck npcs = new NpcCheck(this, minecraft);
+        if (!only.equals("jobs")) tick = npcs.addSteps(tick);
+        if (!only.equals("npcs")) tick = new JobCheck(this, npcs, minecraft).addSteps(tick);
+        at(tick + 5, minecraft::stop);
     }
 
     /** Returns the tick at which it's done. */

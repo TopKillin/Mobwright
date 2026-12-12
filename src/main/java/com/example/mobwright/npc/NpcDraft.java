@@ -4,6 +4,7 @@ import com.example.mobwright.config.YamlText;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -30,6 +31,8 @@ public final class NpcDraft {
         public String text = "";
         /** A page name, or empty to end the talk. */
         public String goTo = "";
+        /** Options the editor doesn't show. */
+        private Map<String, Object> other = new LinkedHashMap<>();
         /** What's under "do:", just as it was in the file. */
         private List<Object> actions = new ArrayList<>();
 
@@ -49,11 +52,15 @@ public final class NpcDraft {
     }
 
     private static final List<String> ORDER = List.of("name", "title", "skin", "player-skin", "slim", "model", "scale", "equipment",
-            "look-at-players", "wander", "can-be-hurt", "health");
+            "look-at-players", "wander", "can-be-hurt", "health", "faction", "role");
 
     private final String id;
     private final Map<String, Object> options;
     private final Map<String, Object> equipment;
+    /** Its job, or empty. */
+    private String role = "";
+    /** The options of every job that was chosen so far, so trying another one doesn't lose them. */
+    private final Map<String, Map<String, Object>> roleOptions = new HashMap<>();
     /** Empty if it doesn't talk. Otherwise the first one is where a talk begins. */
     public final List<Page> pages = new ArrayList<>();
 
@@ -62,6 +69,10 @@ public final class NpcDraft {
         this.id = id;
         this.options = mapOrEmpty(YamlText.read(yaml).get(id));
         this.equipment = mapOrEmpty(options.remove("equipment"));
+        Object job = options.remove("role");
+        Map<String, Object> jobOptions = mapOrEmpty(job);
+        role = job instanceof String text ? text : textOf(jobOptions.remove("type"));
+        if (!role.isEmpty()) roleOptions.put(role, jobOptions);
         readPages(options.remove("dialog"));
     }
 
@@ -85,6 +96,8 @@ public final class NpcDraft {
                 answer.text = item instanceof String text ? text : textOf(mapOrEmpty(item).get("text"));
                 answer.goTo = textOf(mapOrEmpty(item).get("go-to"));
                 answer.actions = new ArrayList<>(listOf(mapOrEmpty(item).get("do")));
+                answer.other = new LinkedHashMap<>(mapOrEmpty(item));
+                answer.other.keySet().removeAll(Set.of("text", "go-to", "do"));
                 page.answers.add(answer);
             }
             if (name.equals(Dialog.START)) pages.addFirst(page);
@@ -98,6 +111,8 @@ public final class NpcDraft {
         for (String key : ORDER) {
             if (key.equals("equipment")) {
                 if (!equipment.isEmpty()) result.put(key, equipment);
+            } else if (key.equals("role")) {
+                if (!role.isEmpty()) result.put(key, writeRole());
             } else if (options.containsKey(key)) {
                 result.put(key, options.get(key));
             }
@@ -111,6 +126,14 @@ public final class NpcDraft {
         return YamlText.write(Map.of(id, result));
     }
 
+    private Object writeRole() {
+        if (roleOptions().isEmpty()) return role;
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("type", role);
+        result.putAll(roleOptions());
+        return result;
+    }
+
     private static Map<String, Object> writePage(Page page) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("text", page.text);
@@ -119,6 +142,7 @@ public final class NpcDraft {
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("text", answer.text);
             if (!answer.goTo.isEmpty()) entry.put("go-to", answer.goTo);
+            entry.putAll(answer.other);
             if (!answer.actions.isEmpty()) entry.put("do", answer.actions);
             answers.add(entry);
         }
@@ -152,6 +176,59 @@ public final class NpcDraft {
     private static void put(Map<String, Object> map, String key, String value) {
         if (value.isBlank()) map.remove(key);
         else map.put(key, value);
+    }
+
+    // ------------------------------------------------------------------ job
+
+    public String role() { return role; }
+
+    public void setRole(String role) { this.role = role; }
+
+    private Map<String, Object> roleOptions() { return roleOptions.computeIfAbsent(role, key -> new LinkedHashMap<>()); }
+
+    public String roleText(String key) { return textOf(roleOptions().get(key)); }
+
+    public void setRoleText(String key, String value) { put(roleOptions(), key, value); }
+
+    /** A trader's trades, as they are in the file. To change one, use the methods below. */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> trades() {
+        List<Map<String, Object>> trades = new ArrayList<>();
+        for (Object trade : listOf(roleOptions().get("trades"))) {
+            if (trade instanceof Map) trades.add((Map<String, Object>) trade);
+        }
+        return trades;
+    }
+
+    public void addTrade() {
+        List<Object> trades = new ArrayList<>(trades());
+        trades.add(new LinkedHashMap<>(Map.of("item", "3 bread", "price", "1 emerald")));
+        roleOptions().put("trades", trades);
+    }
+
+    public void removeTrade(int number) {
+        List<Object> trades = new ArrayList<>(trades());
+        trades.remove(number);
+        if (trades.isEmpty()) roleOptions().remove("trades");
+        else roleOptions().put("trades", trades);
+    }
+
+    public static String tradeItem(Map<String, Object> trade) { return textOf(trade.get("item")); }
+
+    public static void setTradeItem(Map<String, Object> trade, String item) { put(trade, "item", item); }
+
+    /** @param which 0 or 1, because a price can be two different items */
+    public static String price(Map<String, Object> trade, int which) {
+        List<?> price = listOf(trade.get("price"));
+        return which < price.size() ? textOf(price.get(which)) : "";
+    }
+
+    public static void setPrice(Map<String, Object> trade, int which, String item) {
+        List<String> price = new ArrayList<>(List.of(price(trade, 0), price(trade, 1)));
+        price.set(which, item);
+        price.removeIf(String::isBlank);
+        if (price.isEmpty()) trade.remove("price");
+        else trade.put("price", price.size() == 1 ? price.getFirst() : price);
     }
 
     // ------------------------------------------------------------------ pages

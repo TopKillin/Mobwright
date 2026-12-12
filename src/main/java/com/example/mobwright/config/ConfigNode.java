@@ -172,6 +172,9 @@ public final class ConfigNode {
         return new ConfigNode(problems, file, where, line, wrapped, null, null, false);
     }
 
+    /** A node at the same place in the file, but without any options. */
+    public ConfigNode empty() { return new ConfigNode(problems, file, where, line, new LinkedHashMap<>(), null, null, false); }
+
     /** Reports every option that nothing asked for. */
     public void finish() {
         if (map == null) return;

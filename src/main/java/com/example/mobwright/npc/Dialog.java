@@ -3,6 +3,7 @@ package com.example.mobwright.npc;
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Suggest;
+import com.example.mobwright.faction.Faction;
 import com.example.mobwright.skill.Actions;
 import com.example.mobwright.skill.Skill;
 
@@ -26,8 +27,10 @@ public record Dialog(Map<String, Page> pages) {
     /**
      * @param goTo  the next page, or null to end the talk
      * @param steps things that happen when it's chosen, the same ones that mob skills can do
+     * @param minReputation only players with at least this much reputation with the NPC's faction see it
+     * @param maxReputation and at most this much
      */
-    public record Answer(String text, @Nullable String goTo, List<Skill.Step> steps) {}
+    public record Answer(String text, @Nullable String goTo, List<Skill.Step> steps, int minReputation, int maxReputation) {}
 
     public Page start() { return pages.get(START); }
 
@@ -76,13 +79,10 @@ public record Dialog(Map<String, Page> pages) {
             if (goTo != null && !pageNames.contains(goTo)) {
                 answer.get("go-to").error("there is no page called '" + goTo + "'." + Suggest.closest(goTo, pageNames));
             }
-            List<Skill.Step> steps = new ArrayList<>();
-            for (ConfigNode line : answer.items("do")) {
-                Skill.Step step = Actions.parseStep(line, lookup, true);
-                if (step != null) steps.add(step);
-            }
+            answers.add(new Answer(says == null ? "" : says, goTo, Actions.parseSteps(answer, "do", lookup, true),
+                    answer.integer("min-reputation", Faction.MIN, Faction.MIN, Faction.MAX),
+                    answer.integer("max-reputation", Faction.MAX, Faction.MIN, Faction.MAX)));
             answer.finish();
-            answers.add(new Answer(says == null ? "" : says, goTo, List.copyOf(steps)));
         }
         if (answers.size() > MAX_ANSWERS) node.error("a page can have at most " + MAX_ANSWERS + " answers");
         options.finish();

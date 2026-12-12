@@ -40,7 +40,8 @@ public final class NpcEditing {
             if (npc == null) throw new YAMLException("there is no NPC called '" + id + "' in your files");
             Object entry = YamlText.read(Files.readString(Mobs.folder().resolve(npc.file()))).get(id);
             if (!(entry instanceof Map)) throw new YAMLException("'" + id + "' isn't in " + npc.file() + " any more. Type /mobwright reload");
-            PacketDistributor.sendToPlayer(player, new EditorPayloads.Open(id, YamlText.write(Map.of(id, entry))));
+            PacketDistributor.sendToPlayer(player, new EditorPayloads.Open(id, YamlText.write(Map.of(id, entry)),
+                    Mobs.factions().keySet().stream().sorted().toList()));
         } catch (IOException | YAMLException e) {
             player.sendSystemMessage(Component.literal("Can't edit this NPC: " + e.getMessage()));
         }

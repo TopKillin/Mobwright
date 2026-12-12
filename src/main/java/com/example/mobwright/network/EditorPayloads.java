@@ -13,11 +13,12 @@ import java.util.List;
 public final class EditorPayloads {
     private static final StreamCodec<io.netty.buffer.ByteBuf, String> LONG_TEXT = ByteBufCodecs.stringUtf8(262144);
 
-    /** Server to client: open the editor. */
-    public record Open(String id, String yaml) implements CustomPacketPayload {
+    /** Server to client: open the editor. Factions are the ones to choose from. */
+    public record Open(String id, String yaml, List<String> factions) implements CustomPacketPayload {
         public static final Type<Open> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MobwrightMod.MODID, "editor_open"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Open> CODEC = StreamCodec.composite(
-                ByteBufCodecs.STRING_UTF8, Open::id, LONG_TEXT, Open::yaml, Open::new);
+                ByteBufCodecs.STRING_UTF8, Open::id, LONG_TEXT, Open::yaml,
+                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Open::factions, Open::new);
 
         @Override
         public Type<Open> type() { return TYPE; }

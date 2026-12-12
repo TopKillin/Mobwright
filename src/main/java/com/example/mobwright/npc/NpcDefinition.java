@@ -23,11 +23,14 @@ import java.util.Map;
  * @param lookAtPlayers turns its head to whoever is near
  * @param wander        how many blocks it strolls away from its place. 0 stands still
  * @param canBeHurt     false: only commands can remove it
+ * @param faction       whose side it's on, or null
+ * @param role          its job, or null
  */
 public record NpcDefinition(String id, String file, Component name, @Nullable Component title,
                             String skin, String playerSkin, boolean slim, @Nullable String model, double scale,
                             Map<EquipmentSlot, ItemStack> equipment, boolean lookAtPlayers, int wander,
-                            boolean canBeHurt, double health, @Nullable Dialog dialog) {
+                            boolean canBeHurt, double health, @Nullable Dialog dialog,
+                            @Nullable String faction, @Nullable Role role) {
 
     /** Reads one NPC. Problems are noted on the node, and then the result must not be used. */
     @Nullable
@@ -54,7 +57,7 @@ public record NpcDefinition(String id, String file, Component name, @Nullable Co
                 node.number("scale", 1, 0.1, 10), equipment == null ? Map.of() : equipment,
                 node.bool("look-at-players", true), node.integer("wander", 0, 0, 64),
                 node.bool("can-be-hurt", false), node.number("health", 20, 1, 1024),
-                Dialog.parse(node.get("dialog"), lookup));
+                Dialog.parse(node.get("dialog"), lookup), lookup.faction(node), Role.parse(node.get("role"), lookup));
         node.finish();
         return npc;
     }

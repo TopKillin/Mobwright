@@ -8,7 +8,10 @@ import com.example.mobwright.mob.MobLoader;
 import com.example.mobwright.mob.Mobs;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.tree.CommandNode;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -29,15 +32,16 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import java.util.List;
 import java.util.TreeMap;
 
-/** /mobwright spawn, list and reload. The rest is in {@link SpawnerCommand} and {@link NpcCommand}. */
+/** /mobwright spawn, list and reload. The rest is in {@link SpawnerCommand}, {@link NpcCommand} and {@link FactionCommand}. */
 @EventBusSubscriber(modid = MobwrightMod.MODID)
 public final class MobwrightCommand {
     private static final int MAX_PROBLEMS_SHOWN = 10;
 
     @SubscribeEvent
     static void register(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("mobwright")
-                .requires(source -> source.hasPermission(2))
+        // Everyone may use "reputation". The rest is for admins.
+        event.getDispatcher().register(Commands.literal("mobwright").then(FactionCommand.build()));
+        LiteralArgumentBuilder<CommandSourceStack> admin = Commands.literal("mobwright")
                 .then(Commands.literal("spawn")
                         .then(Commands.argument("mob", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(Mobs.definitions().keySet(), builder))
@@ -51,7 +55,16 @@ public final class MobwrightCommand {
                 .then(SpawnerCommand.build())
                 .then(NpcCommand.build())
                 .then(Commands.literal("list").executes(MobwrightCommand::list))
-                .then(Commands.literal("reload").executes(MobwrightCommand::reload)));
+                .then(Commands.literal("reload").executes(MobwrightCommand::reload));
+        for (CommandNode<CommandSourceStack> node : admin.getArguments()) {
+            event.getDispatcher().register(Commands.literal("mobwright").then(adminOnly((LiteralCommandNode<CommandSourceStack>) node)));
+        }
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> adminOnly(LiteralCommandNode<CommandSourceStack> node) {
+        LiteralArgumentBuilder<CommandSourceStack> builder = node.createBuilder();
+        node.getChildren().forEach(builder::then);
+        return builder.requires(source -> source.hasPermission(2));
     }
 
     private static int spawn(CommandContext<CommandSourceStack> context, int amount, Vec3 position) {
@@ -100,15 +113,15 @@ public final class MobwrightCommand {
         return Mobs.definitions().size();
     }
 
+    private static String count(int amount, String what) { return amount + " " + what + (amount == 1 ? "" : "s"); }
+
     private static int reload(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
         MobLoader.Result result = Mobs.reload(source.getServer());
         int count = result.mobs().size();
-        int spawners = result.spawners().size();
-        int npcs = result.npcs().size();
-        source.sendSuccess(() -> Component.literal("Loaded " + count + (count == 1 ? " mob, " : " mobs, ")
-                + spawners + (spawners == 1 ? " spawner and " : " spawners and ") + npcs + (npcs == 1 ? " NPC." : " NPCs.")
-                + " Changed a model or skin? Press F3+T too.").withStyle(ChatFormatting.GREEN), true);
+        source.sendSuccess(() -> Component.literal("Loaded " + count(count, "mob") + ", " + count(result.skills().size(), "shared skill") + ", "
+                + count(result.spawners().size(), "spawner") + ", " + count(result.npcs().size(), "NPC") + " and "
+                + count(result.factions().size(), "faction") + ". Changed a model or skin? Press F3+T too.").withStyle(ChatFormatting.GREEN), true);
         List<Problems.Problem> problems = result.problems();
         for (Problems.Problem problem : problems.subList(0, Math.min(MAX_PROBLEMS_SHOWN, problems.size()))) {
             source.sendSystemMessage(Component.literal(problem.toString())

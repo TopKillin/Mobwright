@@ -3,9 +3,10 @@
 Make your own mobs and NPCs: stats, gear, skills, drops, dialogs, skins and Blockbench models.
 Mobs are simple text files. NPCs can also be changed in the game. No Java needed.
 
-**What works now:** custom mobs, skills, drops, Blockbench models, boss bars, spawners, mobs that cast spells from
-the MagicSpells mod, and NPCs with an in-game editor, skins and dialogs.
-**Planned:** factions and roles; then quests.
+**What works now:** custom mobs with skills, boss phases, projectiles, minions, their own behaviour and threat; shared
+skills; drops, Blockbench models, boss bars and spawners; mobs that cast spells from the MagicSpells mod; factions and
+reputation; and NPCs with an in-game editor, skins, dialogs and jobs (trader, guard, follower).
+**Planned:** natural spawning, custom items and shared drop tables; then quests.
 
 ---
 
@@ -16,11 +17,11 @@ You need Java 21 and IntelliJ, the same as for MagicSpellsNeo.
 1. In IntelliJ choose *File → Open* and pick the `Mobwright` folder. Wait for the progress bar at the bottom.
 2. Open the **Gradle** panel (elephant icon, right side), then *Mobwright → Tasks → mod development*, and
    double-click **runClient**.
-3. Create a Creative world and type `/mobwright spawn ember_brute` or `/mobwright npc place old_tom`.
+3. Create a Creative world and type `/mobwright spawn ember_brute` or `/mobwright npc place baker`.
 
 ## 2. Commands
 
-You need cheats on (or to be an admin on a server).
+You need cheats on (or to be an admin on a server), except for `/mobwright reputation`.
 
 | Command | What it does |
 |---|---|
@@ -35,6 +36,9 @@ You need cheats on (or to be an admin on a server).
 | `/mobwright npc edit <id>` | Opens the editor. Shift + right-clicking the NPC in Creative does the same |
 | `/mobwright npc remove` | Removes the closest NPC, up to 6 blocks away. Its file stays |
 | `/mobwright npc list` | Shows all NPCs. Click one to fill in the place command |
+| `/mobwright reputation` | Shows what every faction thinks of you. Everyone can use this one |
+| `/mobwright reputation <player>` | The same for someone else |
+| `/mobwright reputation <player> set <faction> <value>` | Changes it. Use `add` instead of `set` to add or take away |
 
 ## 3. Where the files are
 
@@ -42,6 +46,8 @@ The first start creates this folder with examples in it:
 
 ```
 run/config/mobwright/mobs/      ← mob files, ending in .yml
+run/config/mobwright/skills/    ← skills that any mob can use
+run/config/mobwright/factions/  ← factions
 run/config/mobwright/spawners/  ← spawner files, also .yml
 run/config/mobwright/npcs/      ← NPC files. The in-game editor writes these
 run/config/mobwright/skins/     ← skins for NPCs, 64x64 PNG files
@@ -50,10 +56,11 @@ run/config/mobwright/models/    ← Blockbench models
 
 In a normal Minecraft install it's `.minecraft/config/mobwright/`. You can make as many `.yml` files as you like.
 
-> **Started the mod before spawners existed?** Your `mobs/examples.yml` is still the old one, because the mod never
-> changes files you may have edited. Delete the `mobs` folder to get the new examples.
+> **Used an older version before?** Your `mobs/examples.yml` is still the old one, because the mod never changes files
+> you may have edited. Delete the `mobs` and `npcs` folders to get the new examples. If you made something yourself in
+> them, move that out first.
 
-After changing a **mob, spawner or NPC file**, type `/mobwright reload`. After changing a **model or skin**, press **F3+T**.
+After changing any **`.yml` file**, type `/mobwright reload`. After changing a **model or skin**, press **F3+T**.
 
 If a mob has a mistake in it, you get a message like this, and the old version of that mob stays in use:
 
@@ -104,6 +111,8 @@ Only `base` is required.
 | `drops` | Replaces the normal drops. Each has `item`, `amount` and `chance` |
 | `keep-normal-drops` | `true` gives the normal drops as well |
 | `boss-bar` | `true`, or the options below |
+| `faction` | Whose side it's on, see "Factions" |
+| `goals`, `targets`, `threat` | Its behaviour, see "Behaviour" |
 
 **Boss bar:** `boss-bar: { title: "&cThe Boss", color: red, segments: 10, range: 32, darken-sky: true }`. You can leave out
 any of them. The title is normally the mob's name. Colors are pink, blue, red, green, yellow, purple and white.
@@ -119,7 +128,13 @@ any of them. The title is normally the mob's name. Colors are pink, blue, red, g
 | `attack` | It damaged something, also with arrows |
 | `hurt` | It took damage and survived |
 | `death` | It died |
+| `kill` | It killed something |
+| `fight`, `calm` | It started, or stopped, chasing someone |
+| `interact` | A player right-clicked it |
+| `signal` | Another mob sent a signal. Add `signal: charge` for the one called charge |
 | `timer` | Again and again. Add `every: 10` for every 10 seconds |
+
+Add `once: true` to a skill that should happen only one time in the mob's life.
 
 **`if`** (optional, everything in it has to be true)
 
@@ -127,17 +142,40 @@ any of them. The title is normally the mob's name. Colors are pink, blue, red, g
 |---|---|
 | `chance: 30%` | Or `0.3` |
 | `health-below: 50%`, `health-above: 50%` | Or a number of health points, like `20` |
+| `target-health-below: 30%` | The same for whoever it's fighting |
+| `target-within: 4`, `target-beyond: 8` | Whoever it's fighting is closer, or further away, than this |
+| `sees-target: true`, `fighting: true` | Nothing is in the way; it's chasing someone |
 | `players-nearby: 10` | A player is within 10 blocks |
+| `minions-below: 3` | It has fewer than 3 living minions |
+| `phase: angry` | Or several: `[angry, furious]`. See "Boss phases" |
+| `has-effect: strength` | It has this potion effect |
+| `on-fire`, `in-water`, `raining` | `true` or `false` |
 | `time: night` | Or `day` |
+| `not: { phase: angry }` | None of these is true |
+| `any: { on-fire: true, raining: true }` | At least one of these is true |
 
 **`target`**
 
-| | |
+| Who | |
 |---|---|
 | `self` | The mob |
 | `attacker` | Who hurt or killed it |
 | `target` | Who it just hit, or else who it's chasing |
-| `{ players-within: 6 }` | Every player within 6 blocks |
+| `other` | Whoever else is involved: who it killed, who clicked it, who sent the signal |
+| `nearest-player` | Up to 64 blocks away |
+| `top-threat`, `everyone-fighting` | Who did the most damage; everyone who is fighting it |
+| `minions`, `master` | Mobs it summoned; the mob that summoned it |
+| `{ players-within: 6 }` | Also `mobs-within`, `all-within`, `allies-within`, `enemies-within` |
+| `{ in-front: 5 }` | Everyone in front of it, up to 5 blocks |
+
+| Places | |
+|---|---|
+| `{ ahead: 4 }` | The spot 4 blocks in front of it |
+| `{ ring: 5, amount: 8 }` | 8 spots in a circle, 5 blocks away |
+| `{ random-spots: 6, amount: 4 }` | 4 spots somewhere within 6 blocks |
+
+Only the actions marked with * work on places. Add `limit: 2` to affect at most two, and `pick` to say which:
+`nearest` (normal), `farthest`, `weakest` or `random`. For example `{ players-within: 12, limit: 1, pick: random }`.
 
 A single action can have its own target, which then counts instead of the skill's:
 
@@ -157,22 +195,145 @@ A single action can have its own target, which then counts instead of the skill'
 | Heal | `heal: 5` | `amount` |
 | Set on fire | `ignite: 4` | `seconds` |
 | Push away | `knockback: 1.5` | `strength` |
+| Pull closer | `pull: 1` | `strength` |
 | Throw up in the air | `launch: 0.6` | `strength` |
 | Potion effect | `effect: poison` | `id`, `seconds` (5), `level` (1), `particles` (true) |
+| Remove an effect | `remove-effect: poison` | `id`, or `all` |
 | Chat message | `message: "&cRun, {player}!"` | `text`. `{mob}` and `{player}` are filled in |
+| Big text on the screen | `title: "&cPhase two"` | `text`, `subtitle`, `seconds` (3) |
 | Give items | `give: bread` | `item`, `amount` (1). Only for players |
 | Run a command | `command: "give @s bread"` | `run`. `@s` is the target. It has the same rights as a command block |
 | Cast a MagicSpells spell | `cast-spell: fireball` | `spell`, `power` (1). See "Spells" below |
-| Summon mobs | `summon: goblin` | `mob` (yours or a normal one), `amount` (1), `radius` (2), `max-nearby` (10) |
-| Particles | `particles: flame` | `id`, `amount` (20), `spread` (0.5), `speed` (0.02) |
-| Sound | `sound: entity.blaze.death` | `id`, `volume` (1), `pitch` (1) |
-| Explosion | `explode: 2` | `power`, `fire` (false), `break-blocks` (false) |
-| Lightning | `lightning: true` | `damage` (true) |
+| Change reputation | `reputation: 5` | `amount`, `faction` (the mob's own) |
+| Make it more of a threat | `threat: 50` | `amount`. See "Behaviour" |
+| Something that lasts | | `aura`, see below |
+| Can't be hurt for a while | `invulnerable: 3` | `seconds` |
+| Change stats | `stats: { speed: 0.3 }` | `health`, `damage`, `armor`, `speed`... as in the mob file |
+| Change gear | `equip: { hand: iron_axe }` | `hand`, `offhand`, `head`, `chest`, `legs`, `feet` |
+| Make a mob disappear | `vanish: true` | `particles` (true). Without drops |
+| Shoot something * | | `projectile`, see below |
+| Jump there * | `leap: 1` | `strength`, `height` (0.4) |
+| Teleport there * | `teleport: behind` | `where`: `near`, `behind` or `at` |
+| Summon mobs * | `summon: goblin` | `mob` (yours or a normal one), `amount` (1), `radius` (2), `max-nearby` (10) |
+| Particles * | `particles: flame` | `id`, `amount` (20), `spread` (0.5), `speed` (0.02) |
+| Sound * | `sound: entity.blaze.death` | `id`, `volume` (1), `pitch` (1) |
+| Explosion * | `explode: 2` | `power`, `fire` (false), `break-blocks` (false) |
+| Lightning * | `lightning: true` | `damage` (true) |
+| Use a shared skill * | `skill: ice_nova` | `id`. See "Shared skills" |
+| Use one of several * | `random-skill: [ice_nova, roar]` | `ids` |
 | Blockbench animation | `animation: slam` | `name` |
+| Go to another phase | `phase: angry` | `name` |
+| Send a signal | `signal: charge` | `name`, `range` (16) |
 | Pause before the next line | `wait: 1` | `seconds` |
 
-Numbers in brackets are used when you leave the option out. The last six actions before `wait` happen at the mob itself
-if you don't give a target.
+Numbers in brackets are used when you leave the option out. Summon, particles, sound, explosion, lightning, shared
+skills, aura, invulnerable, stats, equip, vanish and remove-effect happen to the mob itself if you don't give a target.
+
+**Projectiles** fly until they hit someone, a wall, or the end of their range:
+
+```yaml
+        - projectile:
+            particle: snowflake   # what it looks like
+            speed: 16             # blocks per second
+            range: 24
+            homing: 0.1           # 0 flies straight, 1 can't be dodged
+            hit:                  # happens to whoever it hits
+              - damage: 4
+            end:                  # happens where it stops
+              - explode: 1
+```
+
+More options: `size` (0.4, how close it has to come), `gravity` (0), `pierce: true` to fly on through whoever it hits,
+and `amount` with `spread` (degrees between them) to shoot several at once.
+
+**Auras** repeat something on a target: `aura: { seconds: 6, every: 1, do: [ damage: 1 ], end: [ explode: 1 ] }`.
+
+### Shared skills
+
+A skill you want to use more than once goes in `config/mobwright/skills/`. It looks the same, but has no `when`:
+
+```yaml
+ice_nova:
+  cooldown: 4
+  do:
+    - particles: { id: snowflake, amount: 10 }
+      target: { ring: 4, amount: 16 }
+    - damage: 4
+      target: { players-within: 4 }
+    - effect: { id: slowness, seconds: 4, level: 3 }
+      target: { players-within: 4 }
+```
+
+Any mob can now use `- skill: ice_nova`. Shared skills can use other shared skills too.
+
+### Boss phases
+
+A phase is just a name that the mob remembers, also when the world is saved. Every mob begins in the phase `normal`.
+Skills with `if: { phase: ... }` then only work in that phase:
+
+```yaml
+frost_king:
+  base: stray
+  name: "&bFrost King"
+  health: 120
+  boss-bar: true
+  despawn: false
+  threat: true
+  skills:
+    - when: timer
+      every: 6
+      if: { phase: normal, fighting: true }
+      do:
+        - skill: ice_nova
+    - when: hurt
+      if: { health-below: 50% }
+      once: true
+      do:
+        - phase: furious
+        - invulnerable: 3
+        - summon: { mob: stray, amount: 3, radius: 5 }
+        - title: "&bYou will freeze!"
+          target: everyone-fighting
+    - when: timer
+      every: 3
+      if: { phase: furious, fighting: true }
+      do:
+        - skill: ice_nova
+```
+
+### Behaviour
+
+Normally a mob behaves like its `base`. You can replace what it does (`goals`) and who it attacks (`targets`). Put the
+most important first. If you write only one of the two lists, the other stays like the normal mob's.
+
+```yaml
+wolf_rider:
+  base: zombie
+  goals: [swim, leap: 0.5, melee: 1.2, stay-near-home: 20, stroll, look-at-players]
+  targets: [attackers, players, mobs: [sheep, pig]]
+```
+
+| Goal | Option | |
+|---|---|---|
+| `swim` | | Doesn't sink. Almost every mob needs it |
+| `melee` | `speed` (1) | Runs to its target and hits it. Works for peaceful mobs too |
+| `shoot` | `range` (15), `every` (2), `speed` | For mobs that can shoot. Skeletons have to hold a bow |
+| `keep-distance` | `blocks` (8), `speed` | Backs off when its target comes too close |
+| `leap` | `strength` (0.4) | Jumps at its target |
+| `avoid-players` | `blocks` (8), `speed` | Runs from players |
+| `panic` | `speed` (1.4) | Runs around when it's hurt |
+| `follow-master` | `blocks` (6), `speed` | Stays near the mob that summoned it |
+| `stay-near-home` | `blocks` (16) | Doesn't go far from where it appeared |
+| `stroll`, `look-at-players`, `look-around` | | What mobs do when they're bored |
+
+Targets: `attackers`, `top-threat`, `players`, `faction-enemies`, `monsters`, `animals`, `villagers`, `masters-target`
+and `mobs: [zombie, goblin]`.
+
+**Threat:** with `threat: true` the mob attacks whoever did the most damage to it, instead of whoever came first.
+The action `threat: 100` makes someone more of a threat, and a negative number less.
+
+A few mobs, like piglins, wardens, villagers and goats, think in a different way. `goals` and `targets` don't work well
+for them, so pick another `base`.
 
 ### Spells from the MagicSpells mod
 
@@ -223,7 +384,34 @@ goblin_camp:
 - The file says what a spawner does. Where spawners stand is saved in each world, so two worlds can use the same files.
 - Give bosses `despawn: false`. Otherwise the game may remove them when nobody is near, and the spawner makes a new one.
 
-## 6. NPCs
+## 6. Factions
+
+A faction is a group of mobs and NPCs. Make them in `config/mobwright/factions/`, and write `faction: town` in a mob or
+NPC to make it a member. Members of the same faction don't fight each other and help each other. Enemies attack on sight.
+
+```yaml
+town:
+  name: "&aTownsfolk"
+  enemies: bandits
+bandits:
+  name: "&cBandits"
+  start: -60
+```
+
+| Option | Meaning |
+|---|---|
+| `name` | What players see |
+| `enemies` | One or more factions. It's enough to write it on one side |
+| `start` | The reputation of new players, from -100 to 100 (0) |
+| `hostile-below` | With less than this, a player is attacked (-50) |
+| `friendly-from` | From here on a player is a friend (50) |
+| `on-hurt`, `on-kill` | What changes when a player hurts (-5) or kills (-20) a member |
+| `on-enemy-kill` | What changes when a player kills one of its enemies (0) |
+
+**Every player has a reputation with every faction.** It stays after dying. A mob in a faction leaves players alone until
+their reputation is too low, even if its `base` is a zombie. NPCs don't talk to players who are their enemy.
+
+## 7. NPCs
 
 Type `/mobwright npc create guard`. A new NPC appears where you stand, and its editor opens. To change it later, be in
 Creative and **Shift + right-click** it. Point at any box to see what it's for.
@@ -233,6 +421,7 @@ Creative and **Shift + right-click** it. Point at any box to see what it's for.
 | **Look** | Name, a second line under it, skin, Blockbench model, size |
 | **Gear** | What it holds and wears |
 | **Behaviour** | Looking at players, walking around, whether it can be hurt |
+| **Role** | Its faction and its job: trader, guard or follower |
 | **Dialog** | What it says and what you can answer |
 
 **Save** writes it to the file and changes every copy of that NPC in the world right away. If something is wrong, the
@@ -278,15 +467,50 @@ guard:
 | `look-at-players` | Turns its head to you (`true`) |
 | `wander` | How many blocks it walks around its place (0, it stands still) |
 | `can-be-hurt`, `health` | Normally nothing can hurt it (`false`, 20) |
+| `faction` | See "Factions" |
+| `role` | Its job, see below |
 | `dialog` | Pages, or just one line: `dialog: Nice weather today!` |
 
+- An answer can be only for some players: `min-reputation: 50` or `max-reputation: 0`, with the NPC's faction.
 - An answer can do more than run a command, like `give` or `cast-spell`, but that can only be written in the file.
   The editor shows *(see file)* for those and leaves them alone.
 - When you save in the editor, `#` comments **inside** that NPC are lost. The rest of the file stays as it was.
 - To move an NPC, remove it and place it again.
 - Only admins can edit NPCs. An answer's command runs for anyone who clicks it, so think about what it can do.
 
-## 7. Blockbench models
+### Jobs
+
+**A trader** sells things in the normal trading window. To let it *buy* something, sell emeralds for it.
+
+```yaml
+baker:
+  name: "&eMira"
+  role:
+    type: trader
+    restock: 20                   # minutes until things with a limited stock are back
+    friend-discount: 25%          # for friends of its faction
+    trades:
+      - { item: 3 bread, price: 1 emerald }
+      - { item: 1 emerald, price: 20 wheat }
+      - { item: cake, price: [3 emerald, milk_bucket], stock: 2 }
+      - { item: golden_carrot, price: 2 emerald, reputation: 20 }
+```
+
+Without a dialog, the shop opens right away. With one, the answer *What do you sell?* is added to the first page. Change
+its text with `answer: Show me your bread`. The stock is shared by all players.
+
+**A guard** protects the place where it stands: `role: guard`, or
+`role: { type: guard, damage: 4, range: 16, monsters: true }`. It attacks enemies of its faction, and ordinary monsters
+unless you write `monsters: false`. Afterwards it walks back. Give it a sword or a bow under `equipment`. Guards leave
+creepers alone, except when they have a bow.
+
+**A follower** can be hired: `role: { type: follower, price: 5 emerald, time: 10, fights: true, damage: 3 }`. It comes
+with the player for `time` minutes (0 is forever), fights with them, and then goes home. Click it to let it wait or to
+send it home early. It doesn't follow through portals.
+
+Guards and followers normally can't be hurt, like all NPCs. With `can-be-hurt: true` they can die, and then they're gone.
+
+## 8. Blockbench models
 
 1. In Blockbench, make a **Bedrock Entity** model (or a *GeckoLib Animated Model*, if you have that plugin).
 2. Export these files into `config/mobwright/models/`, all with the same name:
@@ -316,14 +540,14 @@ Good to know:
 - Held items and armor don't show on a custom model yet.
 - The ender dragon can't have a custom model.
 
-## 8. Sharing the mod
+## 9. Sharing the mod
 
 `gradlew.bat build` makes `build/libs/mobwright-0.1.0.jar`. Players need that file **and**
 [GeckoLib](https://modrinth.com/mod/geckolib) for NeoForge 1.21.1, version 4.8 or newer.
 
 There's no license yet, which means "all rights reserved". Pick one before you publish the code.
 
-## 9. For when you look at the code
+## 10. For when you look at the code
 
 Start with `MobwrightMod.java`: the comment at the top says what each folder is for.
 To add a new skill action, look at the top of `skill/Actions.java`. It's one line in a list plus one small method.
@@ -331,4 +555,5 @@ To add a new skill action, look at the top of `skill/Actions.java`. It's one lin
 - `gradlew.bat test` runs the automated tests. They start a small Minecraft server in memory and try out mobs and NPCs in it.
 - `gradlew.bat runVisualCheck` starts the real game, plays through the example mobs by itself and saves pictures in
   `run/visual-check/screenshots`. If the MagicSpellsNeo project is next to this one and has been built, it also tries
-  some spells. Add `-Ponly=npcs` to check only the NPCs.
+  some spells. Add `-Ponly=npcs` to check only the NPCs, or
+  `-Ponly=jobs` for only their jobs and the bigger skills.

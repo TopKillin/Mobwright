@@ -40,7 +40,7 @@ import java.util.function.Consumer;
  */
 final class NpcEditorScreen extends Screen {
     private enum Tab {
-        LOOK("Look"), GEAR("Gear"), BEHAVIOUR("Behaviour"), DIALOG("Dialog");
+        LOOK("Look"), GEAR("Gear"), BEHAVIOUR("Behaviour"), ROLE("Role"), DIALOG("Dialog");
 
         private final String label;
 
@@ -74,6 +74,8 @@ final class NpcEditorScreen extends Screen {
     private Tab tab = Tab.LOOK;
     private int page;
     private int firstAnswer;
+    private int firstTrade;
+    private final List<String> factions;
 
     /** The draft as it is in the file, to know if there are unsaved changes. */
     private String saved;
@@ -92,6 +94,7 @@ final class NpcEditorScreen extends Screen {
         this.id = payload.id();
         this.draft = new NpcDraft(id, payload.yaml());
         this.saved = draft.yaml();
+        this.factions = payload.factions();
         this.preview = new NpcEntity(ModEntities.NPC.get(), level);
     }
 
@@ -115,6 +118,7 @@ final class NpcEditorScreen extends Screen {
             case LOOK -> initLook();
             case GEAR -> initGear();
             case BEHAVIOUR -> initBehaviour();
+            case ROLE -> initRole();
             case DIALOG -> initDialog();
         }
     }
@@ -154,6 +158,69 @@ final class NpcEditorScreen extends Screen {
         textRow(1, "Wanders", "wander", "0", "How many blocks it walks around its place. Empty or 0: stands still");
         flagRow(2, "Can be hurt", "can-be-hurt", false, "If it dies, it's gone from that spot");
         textRow(3, "Health", "health", "20", "Normally 20, like a player");
+    }
+
+    private void initRole() {
+        choiceRow(0, "Faction", "faction", "None", factions, "Whose side it's on. Factions are files in config/mobwright/factions");
+        choice(1, "Role", draft.role(), "None", List.of("trader", "guard", "follower"), "Its job", value -> {
+            draft.setRole(value);
+            firstTrade = 0;
+            rebuildWidgets();
+        });
+        switch (draft.role()) {
+            case "guard" -> {
+                roleRow(2, "Damage", "damage", "3", "Per hit or arrow. A sword adds its own damage");
+                roleRow(3, "Range", "range", "16", "How many blocks around its place it protects");
+                roleFlagRow(4, "Monsters", "monsters", "Also fights ordinary monsters, not just enemies of its faction");
+                labels.add(new Label("Give it a sword or bow under Gear", formX(), TOP + 5 * ROW + 6));
+            }
+            case "follower" -> {
+                roleRow(2, "Price", "price", "free", "What it costs to hire, like 5 emerald");
+                roleRow(3, "Minutes", "time", "20", "How long it stays with you. 0 is forever");
+                roleFlagRow(4, "Fights", "fights", "Helps you in a fight");
+                roleRow(5, "Damage", "damage", "3", "Per hit or arrow. A sword adds its own damage");
+            }
+            case "trader" -> initTrades();
+            default -> {}
+        }
+    }
+
+    private void initTrades() {
+        roleRow(2, "Restock", "restock", "20", "Minutes until things with a limited stock are back. The stock itself is set in the file");
+        int x = formX();
+        int w = formWidth();
+        int itemWidth = (w - 24) * 2 / 5;
+        int priceWidth = (w - 24 - itemWidth) / 2;
+        int headerY = TOP + 3 * ROW;
+        labels.add(new Label("For", x + itemWidth + 2, headerY + 4));
+        labels.add(new Label("And for", x + itemWidth + priceWidth + 4, headerY + 4));
+
+        List<Map<String, Object>> trades = draft.trades();
+        int rowsTop = headerY + 16;
+        int visible = Math.max(1, (height - 30 - rowsTop) / ROW);
+        int rows = trades.size() + 1; // one more for the "add" button
+        firstTrade = Mth.clamp(firstTrade, 0, Math.max(0, rows - visible));
+        labels.add(new Label(rows > visible ? "Sells (scroll)" : "Sells", x, headerY + 4));
+        for (int i = firstTrade; i < Math.min(rows, firstTrade + visible); i++) {
+            int y = rowsTop + (i - firstTrade) * ROW;
+            if (i == trades.size()) {
+                smallButton("Add trade", x, y, 80, "Something it sells. To let it buy things, sell emeralds for them", true, () -> {
+                    draft.addTrade();
+                    firstTrade = Integer.MAX_VALUE;
+                    rebuildWidgets();
+                });
+                continue;
+            }
+            int number = i;
+            Map<String, Object> trade = trades.get(i);
+            textBox(x, y, itemWidth, NpcDraft.tradeItem(trade), 1000, "What the player gets, like 3 bread", value -> NpcDraft.setTradeItem(trade, value));
+            textBox(x + itemWidth + 2, y, priceWidth, NpcDraft.price(trade, 0), 1000, "What it costs, like 1 emerald", value -> NpcDraft.setPrice(trade, 0, value));
+            textBox(x + itemWidth + priceWidth + 4, y, priceWidth, NpcDraft.price(trade, 1), 1000, "Optional: a second item it costs", value -> NpcDraft.setPrice(trade, 1, value));
+            smallButton("x", x + w - 18, y, 18, "Remove this trade", true, () -> {
+                draft.removeTrade(number);
+                rebuildWidgets();
+            });
+        }
     }
 
     private void initDialog() {
@@ -253,6 +320,11 @@ final class NpcEditorScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;
+        if (tab == Tab.ROLE && draft.role().equals("trader") && scrollY != 0) {
+            firstTrade = Math.max(0, firstTrade - (int) Math.signum(scrollY));
+            rebuildWidgets();
+            return true;
+        }
         if (tab != Tab.DIALOG || scrollY == 0) return false;
         int before = firstAnswer;
         firstAnswer = Math.max(0, firstAnswer - (int) Math.signum(scrollY));
@@ -277,30 +349,53 @@ final class NpcEditorScreen extends Screen {
 
     /** @param normally shown in grey while the box is empty */
     private void textRow(int row, String label, String key, String normally, String hint) {
+        textRow(row, label, draft.text(key), normally, hint, value -> draft.setText(key, value));
+    }
+
+    private void roleRow(int row, String label, String key, String normally, String hint) {
+        textRow(row, label, draft.roleText(key), normally, hint, value -> draft.setRoleText(key, value));
+    }
+
+    private void textRow(int row, String label, String value, String normally, String hint, Consumer<String> onChange) {
         labels.add(new Label(label, formX(), TOP + row * ROW + 6));
-        textBox(formX() + LABEL_WIDTH, TOP + row * ROW, formWidth() - LABEL_WIDTH, draft.text(key), 200, hint, value -> draft.setText(key, value))
+        textBox(formX() + LABEL_WIDTH, TOP + row * ROW, formWidth() - LABEL_WIDTH, value, 200, hint, onChange)
                 .setHint(Component.literal(normally).withStyle(ChatFormatting.DARK_GRAY));
     }
 
     private void flagRow(int row, String label, String key, boolean normally, String hint) {
+        flag(row, label, draft.flag(key, normally), hint, value -> draft.setFlag(key, value, normally));
+    }
+
+    /** These are all "yes" unless the file says otherwise. */
+    private void roleFlagRow(int row, String label, String key, String hint) {
+        boolean off = List.of("false", "no", "off").contains(draft.roleText(key));
+        flag(row, label, !off, hint, value -> draft.setRoleText(key, value ? "" : "false"));
+    }
+
+    private void flag(int row, String label, boolean current, String hint, Consumer<Boolean> onChange) {
         labels.add(new Label(label, formX(), TOP + row * ROW + 6));
         addRenderableWidget(CycleButton.booleanBuilder(Component.literal("Yes"), Component.literal("No"))
-                .withInitialValue(draft.flag(key, normally)).displayOnlyValue()
+                .withInitialValue(current).displayOnlyValue()
                 .withTooltip(value -> Tooltip.create(Component.literal(hint)))
                 .create(formX() + LABEL_WIDTH, TOP + row * ROW, formWidth() - LABEL_WIDTH, 20, Component.literal(label),
-                        (button, value) -> draft.setFlag(key, value, normally)));
+                        (button, value) -> onChange.accept(value)));
     }
 
     private void choiceRow(int row, String label, String key, String none, List<String> names, String hint) {
+        choice(row, label, draft.text(key), none, names, hint, value -> draft.setText(key, value));
+    }
+
+    /** @param none shown for an empty value */
+    private void choice(int row, String label, String current, String none, List<String> names, String hint, Consumer<String> onChange) {
         List<String> values = new ArrayList<>(List.of(""));
         values.addAll(names);
-        if (!values.contains(draft.text(key))) values.add(draft.text(key));
+        if (!values.contains(current)) values.add(current);
         labels.add(new Label(label, formX(), TOP + row * ROW + 6));
         addRenderableWidget(CycleButton.<String>builder(value -> Component.literal(value.isEmpty() ? none : value))
-                .withValues(values).withInitialValue(draft.text(key)).displayOnlyValue()
+                .withValues(values).withInitialValue(current).displayOnlyValue()
                 .withTooltip(value -> Tooltip.create(Component.literal(hint)))
                 .create(formX() + LABEL_WIDTH, TOP + row * ROW, formWidth() - LABEL_WIDTH, 20, Component.literal(label),
-                        (button, value) -> draft.setText(key, value)));
+                        (button, value) -> onChange.accept(value)));
     }
 
     private void smallButton(String text, int x, int y, int w, String hint, boolean active, Runnable onPress) {

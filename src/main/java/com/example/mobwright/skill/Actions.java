@@ -4,18 +4,35 @@ import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Suggest;
 import com.example.mobwright.config.TextColors;
+import com.example.mobwright.faction.Faction;
+import com.example.mobwright.faction.Factions;
 import com.example.mobwright.link.MagicSpellsLink;
+import com.example.mobwright.mob.Minions;
+import com.example.mobwright.mob.MobData;
+import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.mob.Mobs;
+import com.example.mobwright.mob.Threat;
 import com.example.mobwright.network.PlayAnimationPayload;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -42,28 +59,81 @@ public final class Actions {
         Action read(ConfigNode options, GameLookup lookup);
     }
 
-    /** @param needsTarget false if it makes sense to use the mob itself when no target is given */
-    private record Type(String mainOption, boolean needsTarget, Reader reader) {}
+    @FunctionalInterface
+    private interface MobReader {
+        @Nullable
+        Action.OnMob read(ConfigNode options, GameLookup lookup);
+    }
+
+    private enum Needs {
+        /** It makes no sense without a target. */
+        TARGET,
+        /** Happens to the mob itself when no target is given. */
+        TARGET_OR_SELF,
+        /** Always about the mob itself. Happens once, no matter how many targets the skill has. */
+        NOTHING
+    }
+
+    private record Type(String mainOption, Needs needs, Reader reader) {}
 
     private static final Map<String, Type> TYPES = new LinkedHashMap<>();
 
     static {
-        TYPES.put("damage", new Type("amount", true, Actions::damage));
-        TYPES.put("heal", new Type("amount", true, Actions::heal));
-        TYPES.put("ignite", new Type("seconds", true, Actions::ignite));
-        TYPES.put("knockback", new Type("strength", true, Actions::knockback));
-        TYPES.put("launch", new Type("strength", true, Actions::launch));
-        TYPES.put("effect", new Type("id", true, Actions::effect));
-        TYPES.put("message", new Type("text", true, Actions::message));
-        TYPES.put("give", new Type("item", true, Actions::give));
-        TYPES.put("command", new Type("run", true, Actions::command));
-        TYPES.put("cast-spell", new Type("spell", true, Actions::castSpell));
-        TYPES.put("summon", new Type("mob", false, Actions::summon));
-        TYPES.put("particles", new Type("id", false, Actions::particles));
-        TYPES.put("sound", new Type("id", false, Actions::sound));
-        TYPES.put("explode", new Type("power", false, Actions::explode));
-        TYPES.put("lightning", new Type("damage", false, Actions::lightning));
-        TYPES.put("animation", new Type("name", false, Actions::animation));
+        // Only for mobs and players.
+        onMob("damage", "amount", Needs.TARGET, Actions::damage);
+        onMob("heal", "amount", Needs.TARGET, Actions::heal);
+        onMob("ignite", "seconds", Needs.TARGET, Actions::ignite);
+        onMob("knockback", "strength", Needs.TARGET, Actions::knockback);
+        onMob("launch", "strength", Needs.TARGET, Actions::launch);
+        onMob("pull", "strength", Needs.TARGET, Actions::pull);
+        onMob("effect", "id", Needs.TARGET, Actions::effect);
+        onMob("remove-effect", "id", Needs.TARGET_OR_SELF, Actions::removeEffect);
+        onMob("message", "text", Needs.TARGET, Actions::message);
+        onMob("title", "text", Needs.TARGET, Actions::title);
+        onMob("give", "item", Needs.TARGET, Actions::give);
+        onMob("command", "run", Needs.TARGET, Actions::command);
+        onMob("cast-spell", "spell", Needs.TARGET, Actions::castSpell);
+        onMob("reputation", "amount", Needs.TARGET, Actions::reputation);
+        onMob("threat", "amount", Needs.TARGET, Actions::threat);
+        onMob("aura", "seconds", Needs.TARGET_OR_SELF, Actions::aura);
+        onMob("invulnerable", "seconds", Needs.TARGET_OR_SELF, Actions::invulnerable);
+        onMob("stats", "stats", Needs.TARGET_OR_SELF, Actions::stats);
+        onMob("equip", "equip", Needs.TARGET_OR_SELF, Actions::equip);
+        onMob("vanish", "particles", Needs.TARGET_OR_SELF, Actions::vanish);
+        // Also for places.
+        TYPES.put("projectile", new Type("particle", Needs.TARGET, Actions::projectile));
+        TYPES.put("leap", new Type("strength", Needs.TARGET, Actions::leap));
+        TYPES.put("teleport", new Type("where", Needs.TARGET, Actions::teleport));
+        TYPES.put("summon", new Type("mob", Needs.TARGET_OR_SELF, Actions::summon));
+        TYPES.put("particles", new Type("id", Needs.TARGET_OR_SELF, Actions::particles));
+        TYPES.put("sound", new Type("id", Needs.TARGET_OR_SELF, Actions::sound));
+        TYPES.put("explode", new Type("power", Needs.TARGET_OR_SELF, Actions::explode));
+        TYPES.put("lightning", new Type("damage", Needs.TARGET_OR_SELF, Actions::lightning));
+        TYPES.put("skill", new Type("id", Needs.TARGET_OR_SELF, Actions::skill));
+        TYPES.put("random-skill", new Type("ids", Needs.TARGET_OR_SELF, Actions::randomSkill));
+        // About the mob itself.
+        TYPES.put("animation", new Type("name", Needs.NOTHING, Actions::animation));
+        TYPES.put("phase", new Type("name", Needs.NOTHING, Actions::phase));
+        TYPES.put("signal", new Type("name", Needs.NOTHING, Actions::signal));
+    }
+
+    private static void onMob(String name, String mainOption, Needs needs, MobReader reader) {
+        TYPES.put(name, new Type(mainOption, needs, (options, lookup) -> {
+            Action.OnMob action = reader.read(options, lookup);
+            return action == null ? null : (context, target) -> {
+                if (target.entity() != null) action.run(context, target.entity());
+            };
+        }));
+    }
+
+    /** Reads a list of lines like those under {@code do:}. */
+    public static List<Skill.Step> parseSteps(ConfigNode options, String key, GameLookup lookup, boolean hasTarget) {
+        List<Skill.Step> steps = new ArrayList<>();
+        for (ConfigNode line : options.items(key)) {
+            Skill.Step step = parseStep(line, lookup, hasTarget);
+            if (step != null) steps.add(step);
+        }
+        return List.copyOf(steps);
     }
 
     /** Reads one line under {@code do:}. */
@@ -101,8 +171,11 @@ public final class Actions {
         }
 
         Targeter target = targetNode == null ? null : Targeter.parse(targetNode);
-        if (targetNode == null && !skillHasTarget) {
-            if (type.needsTarget()) {
+        if (type.needs() == Needs.NOTHING) {
+            if (targetNode != null) node.warn("'" + name + "' is always about the mob itself, so the target does nothing");
+            target = Targeter.SELF;
+        } else if (targetNode == null && !skillHasTarget) {
+            if (type.needs() == Needs.TARGET) {
                 node.error("who should '" + name + "' affect? Add a target to the skill, like target: attacker");
             }
             target = Targeter.SELF;
@@ -116,7 +189,7 @@ public final class Actions {
 
     // ------------------------------------------------------------------ the actions
 
-    private static Action damage(ConfigNode options, GameLookup lookup) {
+    private static Action.OnMob damage(ConfigNode options, GameLookup lookup) {
         float amount = (float) options.requiredNumber("amount", 0, 100000);
         return (context, target) -> {
             // Normally something that was just hit can't be hurt again for half a second,
@@ -126,17 +199,17 @@ public final class Actions {
         };
     }
 
-    private static Action heal(ConfigNode options, GameLookup lookup) {
+    private static Action.OnMob heal(ConfigNode options, GameLookup lookup) {
         float amount = (float) options.requiredNumber("amount", 0, 100000);
         return (context, target) -> target.heal(amount);
     }
 
-    private static Action ignite(ConfigNode options, GameLookup lookup) {
+    private static Action.OnMob ignite(ConfigNode options, GameLookup lookup) {
         float seconds = (float) options.requiredNumber("seconds", 0, 3600);
         return (context, target) -> target.igniteForSeconds(seconds);
     }
 
-    private static Action knockback(ConfigNode options, GameLookup lookup) {
+    private static Action.OnMob knockback(ConfigNode options, GameLookup lookup) {
         double strength = options.requiredNumber("strength", 0, 20);
         return (context, target) -> {
             if (target == context.mob()) return;
@@ -145,7 +218,7 @@ public final class Actions {
         };
     }
 
-    private static Action launch(ConfigNode options, GameLookup lookup) {
+    private static Action.OnMob launch(ConfigNode options, GameLookup lookup) {
         double strength = options.requiredNumber("strength", 0, 10);
         return (context, target) -> {
             target.setDeltaMovement(target.getDeltaMovement().add(0, strength, 0));
@@ -154,7 +227,7 @@ public final class Actions {
     }
 
     @Nullable
-    private static Action effect(ConfigNode options, GameLookup lookup) {
+    private static Action.OnMob effect(ConfigNode options, GameLookup lookup) {
         if (options.requiredText("id") == null) return null;
         Holder<MobEffect> effect = lookup.find(options.get("id"), BuiltInRegistries.MOB_EFFECT, "effect");
         int ticks = Skill.ticks(options.number("seconds", 5, 0, 86400));
@@ -165,7 +238,7 @@ public final class Actions {
     }
 
     @Nullable
-    private static Action message(ConfigNode options, GameLookup lookup) {
+    private static Action.OnMob message(ConfigNode options, GameLookup lookup) {
         String text = options.requiredText("text");
         return text == null ? null : (context, target) -> {
             if (target instanceof Player player) {
@@ -177,7 +250,7 @@ public final class Actions {
     }
 
     @Nullable
-    private static Action give(ConfigNode options, GameLookup lookup) {
+    private static Action.OnMob give(ConfigNode options, GameLookup lookup) {
         ItemStack item = options.requiredText("item") == null ? null : lookup.item(options.get("item"));
         int amount = options.integer("amount", 1, 1, 6400);
         return item == null ? null : (context, target) -> {
@@ -191,7 +264,7 @@ public final class Actions {
 
     /** Runs a command as the target (so @s is them), but with the rights of a command block. */
     @Nullable
-    private static Action command(ConfigNode options, GameLookup lookup) {
+    private static Action.OnMob command(ConfigNode options, GameLookup lookup) {
         String command = options.requiredText("run");
         return command == null ? null : (context, target) -> {
             CommandSourceStack source = target.createCommandSourceStack().withPermission(2).withSuppressedOutput();
@@ -201,7 +274,7 @@ public final class Actions {
     }
 
     @Nullable
-    private static Action castSpell(ConfigNode options, GameLookup lookup) {
+    private static Action.OnMob castSpell(ConfigNode options, GameLookup lookup) {
         String spell = options.requiredText("spell");
         float power = (float) options.number("power", 1, 0, 1000);
         if (spell == null) return null;
@@ -225,7 +298,10 @@ public final class Actions {
             int nearby = Mobs.countNearby(context.level(), mob, target.position(), 24);
             for (int i = nearby; i < Math.min(maxNearby, nearby + amount); i++) {
                 Vec3 spot = Mobs.findRoom(context.level(), target.position(), radius, Mobs.sizeOf(mob));
-                Mobs.spawnAny(context.level(), mob, spot, context.mob().getRandom().nextFloat() * 360);
+                Mob minion = Mobs.spawnAny(context.level(), mob, spot, context.mob().getRandom().nextFloat() * 360);
+                if (minion == null) continue;
+                Minions.setMaster(minion, context.mob());
+                if (context.mob().getTarget() != null) minion.setTarget(context.mob().getTarget());
             }
         };
     }
@@ -238,7 +314,7 @@ public final class Actions {
         double spread = options.number("spread", 0.5, 0, 32);
         double speed = options.number("speed", 0.02, 0, 10);
         return particle == null ? null : (context, target) -> context.level().sendParticles(particle,
-                target.getX(), target.getY(0.5), target.getZ(), amount, spread, spread, spread, speed);
+                target.middle().x, target.middle().y, target.middle().z, amount, spread, spread, spread, speed);
     }
 
     @Nullable
@@ -248,7 +324,7 @@ public final class Actions {
         float volume = (float) options.number("volume", 1, 0, 10);
         float pitch = (float) options.number("pitch", 1, 0.5, 2);
         return sound == null ? null : (context, target) -> context.level().playSound(null,
-                target.getX(), target.getY(), target.getZ(), sound, context.mob().getSoundSource(), volume, pitch);
+                target.position().x, target.position().y, target.position().z, sound, context.mob().getSoundSource(), volume, pitch);
     }
 
     private static Action explode(ConfigNode options, GameLookup lookup) {
@@ -258,7 +334,7 @@ public final class Actions {
         // MOB respects the mobGriefing game rule.
         Level.ExplosionInteraction blocks = breakBlocks ? Level.ExplosionInteraction.MOB : Level.ExplosionInteraction.NONE;
         return (context, target) -> context.level().explode(context.mob(),
-                target.getX(), target.getY(0.1), target.getZ(), power, fire, blocks);
+                target.position().x, target.position().y + 0.1, target.position().z, power, fire, blocks);
     }
 
     private static Action lightning(ConfigNode options, GameLookup lookup) {
@@ -277,6 +353,191 @@ public final class Actions {
         String name = options.requiredText("name");
         return name == null ? null : (context, target) -> PacketDistributor.sendToPlayersTrackingEntity(
                 context.mob(), new PlayAnimationPayload(context.mob().getId(), name));
+    }
+
+    /** Towards the mob. */
+    private static Action.OnMob pull(ConfigNode options, GameLookup lookup) {
+        double strength = options.requiredNumber("strength", 0, 10);
+        return (context, target) -> {
+            Vec3 way = context.mob().position().subtract(target.position());
+            if (target == context.mob() || way.lengthSqr() < 1) return;
+            target.setDeltaMovement(way.normalize().scale(strength).add(0, 0.15, 0));
+            target.hurtMarked = true;
+        };
+    }
+
+    @Nullable
+    private static Action.OnMob removeEffect(ConfigNode options, GameLookup lookup) {
+        String id = options.requiredText("id");
+        if (id == null) return null;
+        if (id.equals("all")) return (context, target) -> target.removeAllEffects();
+        Holder<MobEffect> effect = lookup.find(options.get("id"), BuiltInRegistries.MOB_EFFECT, "effect");
+        return effect == null ? null : (context, target) -> target.removeEffect(effect);
+    }
+
+    /** Big text in the middle of the screen. */
+    @Nullable
+    private static Action.OnMob title(ConfigNode options, GameLookup lookup) {
+        String text = options.requiredText("text");
+        String subtitle = options.text("subtitle", "");
+        int ticks = Skill.ticks(options.number("seconds", 3, 0.1, 60));
+        return text == null ? null : (context, target) -> {
+            if (!(target instanceof ServerPlayer player)) return;
+            player.connection.send(new ClientboundSetTitlesAnimationPacket(10, ticks, 10));
+            player.connection.send(new ClientboundSetSubtitleTextPacket(TextColors.parse(subtitle)));
+            player.connection.send(new ClientboundSetTitleTextPacket(TextColors.parse(text)));
+        };
+    }
+
+    /** With the mob's own faction, unless another one is given. */
+    private static Action.OnMob reputation(ConfigNode options, GameLookup lookup) {
+        int amount = (int) options.requiredNumber("amount", -200, 200);
+        String id = lookup.faction(options);
+        return (context, target) -> {
+            Faction faction = id == null ? Factions.of(context.mob()) : Mobs.factions().get(id);
+            if (faction != null && target instanceof ServerPlayer player) Factions.change(player, faction, amount);
+        };
+    }
+
+    private static Action.OnMob threat(ConfigNode options, GameLookup lookup) {
+        double amount = options.requiredNumber("amount", -100000, 100000);
+        return (context, target) -> Threat.add(context.mob(), target, amount);
+    }
+
+    private static Action.OnMob aura(ConfigNode options, GameLookup lookup) {
+        int ticks = Skill.ticks(options.requiredNumber("seconds", 0.05, 86400));
+        int every = Skill.ticks(options.number("every", 1, 0.05, 86400));
+        Auras.Kind kind = new Auras.Kind(ticks, every, parseSteps(options, "do", lookup, true), parseSteps(options, "end", lookup, true));
+        if (kind.steps().isEmpty() && kind.end().isEmpty()) options.error("this aura does nothing. Add actions under 'do:'");
+        return (context, target) -> Auras.start(context, kind, target);
+    }
+
+    private static Action.OnMob invulnerable(ConfigNode options, GameLookup lookup) {
+        int ticks = Skill.ticks(options.requiredNumber("seconds", 0, 86400));
+        // Resistance 5 takes away 100% of the damage. Only /kill and the void get through.
+        return (context, target) -> target.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, ticks, 4, false, false, false));
+    }
+
+    /** Changes a mob for the rest of its life, for example when a boss gets angry. */
+    private static Action.OnMob stats(ConfigNode options, GameLookup lookup) {
+        Map<Holder<Attribute>, Double> stats = MobDefinition.readStats(options);
+        return (context, target) -> {
+            if (!(target instanceof Mob mob)) return;
+            stats.forEach((attribute, value) -> {
+                AttributeInstance instance = mob.getAttribute(attribute);
+                if (instance != null) instance.setBaseValue(value);
+            });
+        };
+    }
+
+    private static Action.OnMob equip(ConfigNode options, GameLookup lookup) {
+        Map<EquipmentSlot, ItemStack> gear = MobDefinition.readGear(options, lookup);
+        return (context, target) -> {
+            if (target instanceof Mob mob) gear.forEach((slot, item) -> mob.setItemSlot(slot, item.copy()));
+        };
+    }
+
+    /** Takes a mob out of the world, without drops. */
+    private static Action.OnMob vanish(ConfigNode options, GameLookup lookup) {
+        boolean particles = options.bool("particles", true);
+        return (context, target) -> {
+            if (!(target instanceof Mob mob)) return;
+            if (particles) {
+                context.level().sendParticles(ParticleTypes.POOF, mob.getX(), mob.getY(0.5), mob.getZ(), 20,
+                        mob.getBbWidth() / 2, mob.getBbHeight() / 4, mob.getBbWidth() / 2, 0.02);
+            }
+            mob.discard();
+        };
+    }
+
+    @Nullable
+    private static Action projectile(ConfigNode options, GameLookup lookup) {
+        ParticleOptions particle = options.requiredText("particle") == null ? null : lookup.particle(options.get("particle"));
+        Projectiles.Kind kind = new Projectiles.Kind(particle, options.number("speed", 16, 0.5, 100) / 20, options.number("range", 24, 1, 128),
+                options.number("size", 0.4, 0, 8), options.number("gravity", 0, 0, 1), options.number("homing", 0, 0, 1),
+                options.bool("pierce", false), parseSteps(options, "hit", lookup, true), parseSteps(options, "end", lookup, true));
+        int amount = options.integer("amount", 1, 1, 64);
+        double spread = options.number("spread", 10, 0, 360);
+        if (kind.hit().isEmpty() && kind.end().isEmpty()) options.error("what does it do? Add actions under 'hit:' or 'end:'");
+        return particle == null ? null : (context, target) -> Projectiles.shoot(context, kind, target, amount, spread);
+    }
+
+    /** The mob jumps towards the target. */
+    private static Action leap(ConfigNode options, GameLookup lookup) {
+        double strength = options.requiredNumber("strength", 0, 5);
+        double height = options.number("height", 0.4, 0, 3);
+        return (context, target) -> {
+            Vec3 way = target.position().subtract(context.mob().position()).multiply(1, 0, 1);
+            context.mob().setDeltaMovement(way.normalize().scale(strength).add(0, height, 0));
+            context.mob().hasImpulse = true;
+        };
+    }
+
+    /** The mob appears at the target. */
+    private static Action teleport(ConfigNode options, GameLookup lookup) {
+        String where = options.text("where", "near");
+        List<String> choices = List.of("near", "behind", "at");
+        if (!choices.contains(where)) options.get("where").error("where must be near, behind or at." + Suggest.closest(where, choices));
+        return (context, target) -> {
+            Mob mob = context.mob();
+            if (target.entity() == mob) return;
+            Vec3 spot = target.position();
+            if (where.equals("near")) {
+                spot = Mobs.findRoom(context.level(), spot, 3, mob.getDimensions(mob.getPose()));
+            } else if (where.equals("behind") && target.entity() != null) {
+                Vec3 behind = spot.subtract(Vec3.directionFromRotation(0, target.entity().getYHeadRot()).scale(1.5 + mob.getBbWidth() / 2));
+                boolean free = context.level().noCollision(mob, mob.getDimensions(mob.getPose()).makeBoundingBox(behind).deflate(0.01));
+                spot = free ? behind : Mobs.findRoom(context.level(), spot, 2, mob.getDimensions(mob.getPose()));
+            }
+            mob.getNavigation().stop();
+            mob.teleportTo(spot.x, spot.y, spot.z);
+            if (target.entity() != null) mob.lookAt(EntityAnchorArgument.Anchor.EYES, target.entity().getEyePosition());
+        };
+    }
+
+    /** Uses a skill from the skills folder. */
+    @Nullable
+    private static Action skill(ConfigNode options, GameLookup lookup) {
+        String id = options.requiredText("id");
+        if (id == null) return null;
+        lookup.addSkillReference(options.get("id"), id);
+        return (Action.OnAll) (context, targets) -> SkillRunner.use(context, id, targets);
+    }
+
+    /** Uses one of several skills from the skills folder. */
+    @Nullable
+    private static Action randomSkill(ConfigNode options, GameLookup lookup) {
+        List<String> ids = new ArrayList<>();
+        for (ConfigNode each : options.items("ids")) {
+            String id = each.asText();
+            if (id == null) continue;
+            lookup.addSkillReference(each, id);
+            ids.add(id);
+        }
+        if (ids.isEmpty()) options.error("which skills? Write it like - random-skill: [slam, fire_ring]");
+        return ids.isEmpty() ? null : (Action.OnAll) (context, targets) ->
+                SkillRunner.use(context, ids.get(context.mob().getRandom().nextInt(ids.size())), targets);
+    }
+
+    @Nullable
+    private static Action phase(ConfigNode options, GameLookup lookup) {
+        String name = options.requiredText("name");
+        return name == null ? null : (context, target) -> {
+            MobData data = Mobs.dataOf(context.mob());
+            if (data != null) data.setPhase(name);
+        };
+    }
+
+    /** Tells custom mobs nearby. Those with a skill that waits for this signal react. */
+    @Nullable
+    private static Action signal(ConfigNode options, GameLookup lookup) {
+        String name = options.requiredText("name");
+        double range = options.number("range", 16, 1, 128);
+        return name == null ? null : (context, target) -> {
+            for (Mob other : context.level().getEntitiesOfClass(Mob.class, context.mob().getBoundingBox().inflate(range))) {
+                if (other != context.mob()) SkillRunner.signal(other, name, context.mob());
+            }
+        };
     }
 
     private Actions() {}

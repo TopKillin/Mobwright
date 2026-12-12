@@ -36,13 +36,15 @@ import java.util.Map;
  * @param keepNormalDrops whether the base mob's usual loot drops as well
  * @param xp              null means "whatever this mob normally gives"
  * @param bossBar         null means no bar at the top of the screen
+ * @param faction         whose side it's on, or null
  */
 public record MobDefinition(String id, String file, EntityType<?> base, @Nullable Component name, boolean showName,
                             Map<Holder<Attribute>, Double> attributes,
                             @Nullable Map<EquipmentSlot, ItemStack> equipment, float equipmentDropChance,
                             @Nullable String model, boolean despawn, boolean silent, boolean glowing, boolean baby,
                             boolean fireProof, List<Skill> skills, @Nullable List<Drop> drops,
-                            boolean keepNormalDrops, @Nullable Range xp, @Nullable BossBar bossBar) {
+                            boolean keepNormalDrops, @Nullable Range xp, @Nullable BossBar bossBar,
+                            @Nullable String faction, MobAi ai) {
 
     public record Drop(ItemStack item, Range amount, double chance) {}
 
@@ -91,8 +93,12 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
         String model = node.text("model", null);
         if (model != null) checkModelName(node.get("model"), model);
 
+        MobAi ai = MobAi.parse(node, lookup);
         Map<Holder<Attribute>, Double> attributes = new LinkedHashMap<>();
         for (Map.Entry<String, Holder<Attribute>> stat : STATS.entrySet()) {
+            // With goals of its own, even a cow can attack.
+            boolean harmless = base != null && !supplier(base).hasAttribute(stat.getValue());
+            if (stat.getKey().equals("damage") && ai.replacesGoals() && harmless) continue;
             readAttribute(node, stat.getKey(), stat.getValue(), base, attributes);
         }
         ConfigNode more = node.get("attributes");
@@ -108,8 +114,9 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
         Map<EquipmentSlot, ItemStack> equipment = readEquipment(node, lookup);
 
         List<Skill> skills = new ArrayList<>();
+        int number = 0;
         for (ConfigNode item : node.items("skills")) {
-            Skill skill = Skill.parse(item, lookup);
+            Skill skill = Skill.parse(++number, item, lookup);
             if (skill != null) skills.add(skill);
         }
 
@@ -137,7 +144,8 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
                 node.bool("baby", false), node.bool("fire-proof", false), List.copyOf(skills), drops,
                 // Listing your own drops replaces the normal ones, unless you ask for both.
                 node.bool("keep-normal-drops", drops == null),
-                node.has("xp") ? node.range("xp", 0, 0, 100000) : null, BossBar.parse(node));
+                node.has("xp") ? node.range("xp", 0, 0, 100000) : null, BossBar.parse(node),
+                lookup.faction(node), ai);
         node.finish();
         return base == null ? null : definition;
     }
@@ -152,6 +160,13 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
     public static Map<EquipmentSlot, ItemStack> readEquipment(ConfigNode node, GameLookup lookup) {
         ConfigNode gear = node.get("equipment");
         if (gear == null) return null;
+        Map<EquipmentSlot, ItemStack> equipment = readGear(gear, lookup);
+        gear.finish();
+        return equipment;
+    }
+
+    /** Reads {@code { hand: iron_axe, head: iron_helmet }}. */
+    public static Map<EquipmentSlot, ItemStack> readGear(ConfigNode gear, GameLookup lookup) {
         Map<EquipmentSlot, ItemStack> equipment = new EnumMap<>(EquipmentSlot.class);
         if (!gear.isMap()) gear.error("equipment is written like { hand: iron_axe, head: iron_helmet }");
         for (Map.Entry<String, EquipmentSlot> slot : SLOTS.entrySet()) {
@@ -159,8 +174,19 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
             ItemStack stack = item == null ? null : lookup.item(item);
             if (stack != null) equipment.put(slot.getValue(), stack);
         }
-        gear.finish();
         return equipment;
+    }
+
+    /** Reads {@code { speed: 0.3, damage: 10 }} for the "stats" action. */
+    public static Map<Holder<Attribute>, Double> readStats(ConfigNode node) {
+        Map<Holder<Attribute>, Double> stats = new LinkedHashMap<>();
+        STATS.forEach((name, attribute) -> readAttribute(node, name, attribute, null, stats));
+        return stats;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static AttributeSupplier supplier(EntityType<?> base) {
+        return DefaultAttributes.getSupplier((EntityType<? extends LivingEntity>) base);
     }
 
     @Nullable
@@ -170,7 +196,6 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
                 .findFirst().orElse(null);
     }
 
-    @SuppressWarnings("unchecked")
     private static void readAttribute(ConfigNode node, String key, Holder<Attribute> attribute,
                                       @Nullable EntityType<?> base, Map<Holder<Attribute>, Double> into) {
         if (!node.has(key)) return;
@@ -184,8 +209,7 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
         if (attribute == Attributes.MAX_HEALTH) min = 1;
         double value = node.requiredNumber(key, min, max);
         if (base != null) {
-            AttributeSupplier supplier = DefaultAttributes.getSupplier((EntityType<? extends LivingEntity>) base);
-            if (!supplier.hasAttribute(attribute)) {
+            if (!supplier(base).hasAttribute(attribute)) {
                 node.get(key).warn("'" + key + "' does nothing, because a " + EntityType.getKey(base).getPath()
                         + (attribute == Attributes.ATTACK_DAMAGE ? " doesn't attack" : " doesn't have it"));
                 return;

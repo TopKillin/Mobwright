@@ -57,7 +57,7 @@ class MobLoaderTest {
 
     @Test
     void shippedExamplesHaveNoProblems() throws Exception {
-        for (String file : List.of("mobs/examples.yml", "spawners/examples.yml", "npcs/old_tom.yml", "skins/old_tom.png", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png")) {
+        for (String file : List.of("mobs/examples.yml", "spawners/examples.yml", "skills/examples.yml", "factions/examples.yml", "npcs/old_tom.yml", "npcs/village.yml", "skins/old_tom.png", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png")) {
             Files.createDirectories(folder.resolve(file).getParent());
             try (InputStream in = MobLoader.class.getResourceAsStream("/examples/" + file)) {
                 assertNotNull(in, file);
@@ -66,7 +66,7 @@ class MobLoaderTest {
         }
         MobLoader.Result result = MobLoader.load(folder, registries, MobLoader.Result.EMPTY);
         assertEquals(List.of(), result.problems());
-        assertEquals(Set.of("ember_brute", "frost_archer", "brood_mother", "broodling"), result.mobs().keySet());
+        assertEquals(Set.of("ember_brute", "frost_archer", "brood_mother", "broodling", "bandit", "bandit_chief", "grumpy_cow"), result.mobs().keySet());
 
         assertEquals(Set.of("brute_lair", "spider_nest"), result.spawners().keySet());
         assertEquals(Set.of("start", "about", "advice"), result.npcs().get("old_tom").dialog().pages().keySet());
@@ -74,7 +74,7 @@ class MobLoaderTest {
         MobDefinition brute = result.mobs().get("ember_brute");
         assertEquals(EntityType.ZOMBIE, brute.base());
         assertEquals("Ember Brute", brute.name().getString());
-        assertEquals(3, brute.skills().size());
+        assertEquals(5, brute.skills().size());
         assertFalse(brute.keepNormalDrops());
         assertEquals(1, brute.drops().get(0).amount().min());
         assertEquals(3, brute.drops().get(0).amount().max());
@@ -100,6 +100,21 @@ class MobLoaderTest {
         MobLoader.Result guard = loadFile("npcs/test.yml", readme.substring(npc, readme.indexOf("```", npc)), camp);
         assertTrue(guard.npcs().containsKey("guard"), guard.problems()::toString);
         assertEquals(1, guard.problems().size(), "only the missing skin: " + guard.problems());
+
+        // All of them together, because they use each other. The others are tested in pieces above.
+        String mobs = "";
+        for (String[] block : new String[][]{{"ice_nova", "skills"}, {"town", "factions"}, {"baker", "npcs"}, {"frost_king", "mobs"}, {"wolf_rider", "mobs"}}) {
+            int from = readme.indexOf("```yaml\n" + block[0] + ":") + "```yaml\n".length();
+            String text = readme.substring(from, readme.indexOf("```", from));
+            if (block[1].equals("mobs")) text = mobs += text;
+            Files.createDirectories(folder.resolve(block[1]));
+            Files.writeString(folder.resolve(block[1] + "/test.yml"), text);
+        }
+        Files.delete(folder.resolve("spawners/test.yml")); // its goblin is gone
+        MobLoader.Result all = MobLoader.load(folder, registries, MobLoader.Result.EMPTY);
+        assertEquals(List.of(), all.problems());
+        assertEquals(Set.of("frost_king", "wolf_rider"), all.mobs().keySet());
+        assertEquals(Set.of("town", "bandits"), all.factions().keySet());
     }
 
     @Test
@@ -107,7 +122,7 @@ class MobLoaderTest {
         assertProblem("a:\n  base: zombie\n  helth: 20\n", 3, "mobs/test.yml line 3", "helth", "Did you mean 'health'?");
         assertProblem("a:\n  base: zombee\n", 2, "no mob called 'zombee'", "zombie");
         assertProblem("a:\n  base: zombie\n  equipment: { hand: iron_ax }\n", 3, "iron_axe");
-        assertProblem("a:\n  base: zombie\n  skills:\n    - when: hit\n      target: self\n      do:\n        - heal: 1\n", 4, "skills #1", "spawn, attack, hurt, death, timer");
+        assertProblem("a:\n  base: zombie\n  skills:\n    - when: hit\n      target: self\n      do:\n        - heal: 1\n", 4, "skills #1", "spawn, attack, hurt, death, kill, fight, calm, interact, signal, timer");
         assertProblem("a:\n  base: zombie\n  skills:\n    - when: hurt\n      target: self\n      do:\n        - heel: 1\n", 7, "do #1", "Did you mean 'heal'?");
         assertProblem("a:\n  base: zombie\n  skills:\n    - when: hurt\n      target: self\n      do:\n        - effect: { id: posion }\n", 7, "Did you mean 'poison'?");
         assertProblem("a:\n  base: zombie\n  skills:\n    - when: hurt\n      target: self\n      do:\n        - sound: entity.zombie.hrt\n", 7, "entity.zombie.hurt");
