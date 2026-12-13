@@ -2,6 +2,8 @@ package com.example.mobwright.npc;
 
 import com.example.mobwright.ModAttachments;
 import com.example.mobwright.ModEntities;
+import com.example.mobwright.editor.Editing;
+import com.example.mobwright.editor.EntryKind;
 import com.example.mobwright.faction.Factions;
 import com.example.mobwright.item.CustomItems;
 import com.example.mobwright.mob.Mobs;
@@ -251,8 +253,8 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     public InteractionResult interactAt(Player player, Vec3 point, InteractionHand hand) {
         if (player.isSpectator()) return InteractionResult.PASS;
         if (hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer serverPlayer && isAlive()) {
-            if (player.isSecondaryUseActive() && player.isCreative() && NpcEditing.mayEdit(serverPlayer)) {
-                NpcEditing.open(serverPlayer, npcId);
+            if (player.isSecondaryUseActive() && player.isCreative() && Editing.mayEdit(serverPlayer)) {
+                Editing.open(serverPlayer, EntryKind.NPC, npcId);
             } else {
                 Conversations.begin(serverPlayer, this);
             }

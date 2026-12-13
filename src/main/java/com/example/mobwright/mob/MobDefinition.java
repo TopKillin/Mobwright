@@ -21,6 +21,9 @@ import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.item.ItemStack;
 
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 import javax.annotation.Nullable;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -75,7 +78,7 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
 
     /** Reads one mob. Problems are noted on the node, and then the result must not be used. */
     @Nullable
-    static MobDefinition parse(String id, ConfigNode node, GameLookup lookup) {
+    public static MobDefinition parse(String id, ConfigNode node, GameLookup lookup) {
         if (!node.isMap()) {
             node.error("a mob needs options under it, like 'base: zombie'");
             return null;
@@ -162,6 +165,17 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
     @SuppressWarnings("unchecked")
     private static AttributeSupplier supplier(EntityType<?> base) {
         return DefaultAttributes.getSupplier((EntityType<? extends LivingEntity>) base);
+    }
+
+    /** What the base mob has if the file doesn't say anything, for the editor. Empty if it has no such thing. */
+    public static String normalText(EntityType<?> base, String stat) {
+        Holder<Attribute> attribute = STATS.get(stat);
+        if (!DefaultAttributes.hasSupplier(base) || !supplier(base).hasAttribute(attribute)) return "";
+        return new DecimalFormat("0.###", DecimalFormatSymbols.getInstance(Locale.ROOT)).format(supplier(base).getBaseValue(attribute));
+    }
+
+    static double normalValue(EntityType<?> base, Holder<Attribute> attribute) {
+        return supplier(base).hasAttribute(attribute) ? supplier(base).getBaseValue(attribute) : attribute.value().getDefaultValue();
     }
 
     @Nullable

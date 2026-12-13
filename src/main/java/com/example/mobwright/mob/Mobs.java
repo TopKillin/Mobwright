@@ -206,9 +206,17 @@ public final class Mobs {
         data.setJustSpawned(true);
         mob.setData(ModAttachments.MOB, data);
         updateModel(mob);
+        setStats(mob, definition);
+        mob.setHealth(mob.getMaxHealth());
+        if (!level.addFreshEntity(mob)) return null;
+        SkillRunner.fire(mob, Trigger.SPAWN, null);
+        return mob;
+    }
+
+    /** Everything a mob gets only once, when it's made. Later the game may change it, for example when it's hurt or loses a sword. */
+    private static void setStats(Mob mob, MobDefinition definition) {
         mob.setBaby(definition.baby());
         definition.attributes().forEach((attribute, value) -> setAttribute(mob, attribute, value));
-        mob.setHealth(mob.getMaxHealth());
         if (definition.name() != null) {
             mob.setCustomName(definition.name());
             mob.setCustomNameVisible(definition.showName());
@@ -224,10 +232,33 @@ public final class Mobs {
         if (!definition.despawn()) mob.setPersistenceRequired();
         mob.setSilent(definition.silent());
         mob.setGlowingTag(definition.glowing());
+    }
 
-        if (!level.addFreshEntity(mob)) return null;
-        SkillRunner.fire(mob, Trigger.SPAWN, null);
-        return mob;
+    /**
+     * Someone changed a mob in the editor: the ones that are already in the world get the new health, name, gear and so on.
+     * Only their base can't change.
+     *
+     * @param before what it was like
+     */
+    public static void updateStats(MinecraftServer server, String id, @Nullable MobDefinition before) {
+        MobDefinition now = definitions().get(id);
+        if (now == null) return;
+        for (ServerLevel level : server.getAllLevels()) {
+            for (Entity entity : level.getAllEntities()) {
+                if (!(entity instanceof Mob mob) || !is(mob, id)) continue;
+                float health = mob.getHealth() / mob.getMaxHealth();
+                if (before != null) {
+                    for (Holder<Attribute> attribute : before.attributes().keySet()) {
+                        // No longer in the file, so it gets the normal value again.
+                        AttributeInstance instance = now.attributes().containsKey(attribute) ? null : mob.getAttribute(attribute);
+                        if (instance != null) instance.setBaseValue(MobDefinition.normalValue(mob.getType(), attribute));
+                    }
+                    if (before.name() != null && now.name() == null) mob.setCustomName(null);
+                }
+                setStats(mob, now);
+                mob.setHealth(health * mob.getMaxHealth());
+            }
+        }
     }
 
     @Nullable

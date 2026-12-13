@@ -1,5 +1,6 @@
 package com.example.mobwright.mob;
 
+import com.example.mobwright.ModAttachments;
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.network.PlayAnimationPayload;
 import com.example.mobwright.skill.SkillRunner;
@@ -81,6 +82,7 @@ public final class MobEvents {
             Mobs.dataOf(mob).setJustSpawned(false);
             PlayAnimationPayload.send(mob, "spawn");
         }
+        mob.getData(ModAttachments.AI_CHANGES).removeOthers(mob);
         if (definition.fireProof()) mob.clearFire();
         if (definition.bossBar() != null) BossBars.track(mob, definition.bossBar());
         LivingEntity target = mob.getTarget();

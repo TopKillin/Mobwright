@@ -36,8 +36,9 @@ class YamlTextTest {
                 """;
         assertEquals("""
                 # top
-                first:
+                first:   # mine
                   name: New
+                  # inside
 
                 # about second
                 "second": { name: B }   # kept
@@ -51,6 +52,9 @@ class YamlTextTest {
         assertTrue(changed.startsWith("# top\nfirst:   # mine\n"), changed);
         String added = YamlText.replaceEntry(file, "fourth", "fourth:\n  name: D\n");
         assertTrue(added.startsWith(file) && added.endsWith("fourth:\n  name: D\n"), added);
+        assertTrue(YamlText.replaceEntry(file, "first", null).startsWith("# top\n\n# about second\n"));
+        assertEquals("first:   # mine\n  name: A\n  # inside\n", YamlText.entry(file, "first"));
+        assertNull(YamlText.entry(file, "name"));
         assertEquals("x:\n  y: 1\n", YamlText.replaceEntry("", "x", "x:\n  y: 1\n"));
         assertThrows(YAMLException.class, () -> YamlText.replaceEntry("a: [", "x", "x: 1\n"));
     }

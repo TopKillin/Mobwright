@@ -20,7 +20,7 @@ import java.util.Locale;
  */
 public record BossBar(@Nullable Component title, BossEvent.BossBarColor color, BossEvent.BossBarOverlay style,
                       double range, boolean darkenSky) {
-    private static final List<String> COLORS =
+    public static final List<String> COLORS =
             Arrays.stream(BossEvent.BossBarColor.values()).map(color -> color.name().toLowerCase(Locale.ROOT)).toList();
 
     /** Reads {@code boss-bar: true} or {@code boss-bar: { color: red, segments: 10 }}. Null means no bar. */

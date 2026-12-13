@@ -128,6 +128,11 @@ class MobLoaderTest {
         Files.delete(folder.resolve("mobs/goblin.yml"));
         assertEquals(Set.of("frost_king", "wolf_rider"), all.mobs().keySet());
         assertEquals(Set.of("town", "bandits"), all.factions().keySet());
+
+        int added = readme.indexOf("```yaml\nangry_captain:") + "```yaml\n".length();
+        String captain = readme.substring(added, readme.indexOf("```", added)).replace("othermod:captain", "vindicator");
+        MobLoader.Result captains = loadFile("mobs/test.yml", captain, MobLoader.Result.EMPTY);
+        assertTrue(captains.mobs().containsKey("angry_captain"), captains.problems()::toString);
     }
 
     @Test

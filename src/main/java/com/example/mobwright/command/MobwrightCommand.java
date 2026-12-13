@@ -1,9 +1,13 @@
 package com.example.mobwright.command;
 
 import com.example.mobwright.MobwrightMod;
+import com.example.mobwright.ModItems;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Problems;
 import com.example.mobwright.config.Suggest;
+import com.example.mobwright.editor.Editing;
+import com.example.mobwright.editor.EntryKind;
+import com.example.mobwright.editor.Manager;
 import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.mob.MobLoader;
 import com.example.mobwright.mob.Mobs;
@@ -29,10 +33,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 import java.util.List;
 import java.util.Map;
@@ -63,6 +69,20 @@ public final class MobwrightCommand {
                                         .then(Commands.argument("position", Vec3Argument.vec3())
                                                 .executes(context -> spawn(context, IntegerArgumentType.getInteger(context, "amount"),
                                                         Vec3Argument.getVec3(context, "position")))))))
+                .then(Commands.literal("manager").executes(context -> {
+                    Manager.open(context.getSource().getPlayerOrException());
+                    return 1;
+                }))
+                .then(Commands.literal("wand").executes(context -> {
+                    ItemHandlerHelper.giveItemToPlayer(context.getSource().getPlayerOrException(), new ItemStack(ModItems.WAND.get()));
+                    return 1;
+                }))
+                .then(Commands.literal("edit").then(Commands.argument("mob", StringArgumentType.word())
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(Mobs.definitions().keySet(), builder))
+                        .executes(context -> {
+                            Editing.open(context.getSource().getPlayerOrException(), EntryKind.MOB, StringArgumentType.getString(context, "mob"));
+                            return 1;
+                        })))
                 .then(ItemCommand.build())
                 .then(SpawnerCommand.build())
                 .then(SpawningCommand.build())

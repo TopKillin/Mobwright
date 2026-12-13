@@ -101,28 +101,115 @@ public final class YamlText {
 
     /**
      * Puts {@code entry} (a whole "id:" block) into a file, in place of the old block with that id, or at the end.
-     * The rest of the file stays exactly as it was, including comments.
+     * The rest of the file stays exactly as it was, including comments. So do the options of this entry that didn't change.
+     *
+     * @param entry null to take the old one out
      */
-    public static String replaceEntry(String file, String id, String entry) throws YAMLException {
+    public static String replaceEntry(String file, String id, @Nullable String entry) throws YAMLException {
         String text = file.replace("\r\n", "\n");
         Node root = compose(text);
-        if (root == null) return text.isBlank() ? entry : endWithNewLine(text) + entry;
+        if (root == null) return entry == null ? text : text.isBlank() ? entry : endWithNewLine(text) + entry;
         if (!(root instanceof MappingNode mapping)) throw new YAMLException("this file isn't a list of entries");
 
-        List<String> lines = new ArrayList<>(List.of(text.split("\n", -1)));
-        List<NodeTuple> entries = mapping.getValue();
-        for (int i = 0; i < entries.size(); i++) {
-            if (!(entries.get(i).getKeyNode() instanceof ScalarNode key) || !key.getValue().equals(id)) continue;
-            int from = key.getStartMark().getLine();
-            int to = i + 1 < entries.size() ? entries.get(i + 1).getKeyNode().getStartMark().getLine() : lines.size();
-            // Comments and empty lines right above the next entry belong to that one.
-            while (to > from + 1 && lines.get(to - 1).matches("\\s*|#.*")) to--;
-            List<String> result = new ArrayList<>(lines.subList(0, from));
-            result.addAll(List.of(entry.stripTrailing().split("\n", -1)));
-            result.addAll(lines.subList(to, lines.size()));
-            return endWithNewLine(String.join("\n", result));
+        List<String> lines = List.of(text.split("\n", -1));
+        int index = indexOf(mapping, id);
+        if (index < 0) return entry == null ? text : endWithNewLine(text) + "\n" + entry;
+        int from = lineOf(mapping, index, lines.size());
+        int to = endOf(mapping, index, lines, lines.size());
+        List<String> result = new ArrayList<>(lines.subList(0, from));
+        if (entry != null) result.addAll(merge(lines.subList(0, to), mapping.getValue().get(index), id, entry));
+        // Otherwise there would be two empty lines where it was.
+        else if (to < lines.size() && lines.get(to).isBlank() && (from == 0 || lines.get(from - 1).isBlank())) to++;
+        result.addAll(lines.subList(to, lines.size()));
+        return endWithNewLine(String.join("\n", result));
+    }
+
+    /** The text of one "id:" block, or null if it isn't there. */
+    @Nullable
+    public static String entry(String file, String id) throws YAMLException {
+        String text = file.replace("\r\n", "\n");
+        if (!(compose(text) instanceof MappingNode mapping)) return null;
+        List<String> lines = List.of(text.split("\n", -1));
+        int index = indexOf(mapping, id);
+        return index < 0 ? null : endWithNewLine(String.join("\n", lines.subList(lineOf(mapping, index, lines.size()), endOf(mapping, index, lines, lines.size()))));
+    }
+
+    private static int indexOf(MappingNode mapping, String key) {
+        for (int i = 0; i < mapping.getValue().size(); i++) {
+            if (mapping.getValue().get(i).getKeyNode() instanceof ScalarNode name && name.getValue().equals(key)) return i;
         }
-        return endWithNewLine(text) + "\n" + entry;
+        return -1;
+    }
+
+    /** The line where something in a mapping starts. After the last one that's {@code end}. */
+    private static int lineOf(MappingNode mapping, int index, int end) {
+        return index < mapping.getValue().size() ? mapping.getValue().get(index).getKeyNode().getStartMark().getLine() : end;
+    }
+
+    /** The first line that isn't part of it any more. Comments and empty lines right above the next one belong to that one. */
+    private static int endOf(MappingNode mapping, int index, List<String> lines, int end) {
+        int next = lineOf(mapping, index + 1, end);
+        int to = next;
+        while (to > lineOf(mapping, index, end) + 1 && lines.get(to - 1).matches("\\s*(#.*)?")) to--;
+        // Except comments that are indented more. They're inside this one.
+        int column = mapping.getValue().get(index).getKeyNode().getStartMark().getColumn();
+        while (to < next && lines.get(to).matches(" {" + (column + 1) + ",}#.*")) to++;
+        return to;
+    }
+
+    /**
+     * The new lines of an entry. Options that are the same as before keep their old lines, with their comments and layout.
+     *
+     * @param lines the old file, up to the end of the old entry
+     */
+    private static List<String> merge(List<String> lines, NodeTuple old, String id, String entry) {
+        List<String> plain = List.of(entry.stripTrailing().split("\n", -1));
+        int from = old.getKeyNode().getStartMark().getLine();
+        Map<String, Object> wanted = asMap(read(entry).get(id) instanceof Map<?, ?> map ? map : null);
+        if (!(old.getValueNode() instanceof MappingNode options) || options.getValue().isEmpty() || wanted.isEmpty()) return plain;
+        int column = options.getValue().getFirst().getKeyNode().getStartMark().getColumn();
+        for (int i = 0; i < options.getValue().size(); i++) {
+            // Written on one line, like "tom: { name: Tom }". Not worth the trouble.
+            if (lineOf(options, i, 0) <= (i == 0 ? from : lineOf(options, i - 1, 0))) return plain;
+        }
+
+        List<String> result = new ArrayList<>(lines.subList(from, lineOf(options, 0, 0)));
+        Map<String, Object> before = asMap(plain(options, 0));
+        List<String> left = new ArrayList<>(wanted.keySet());
+        for (int i = 0; i < options.getValue().size(); i++) {
+            int start = lineOf(options, i, lines.size());
+            int end = endOf(options, i, lines, lines.size());
+            String key = ((ScalarNode) options.getValue().get(i).getKeyNode()).getValue();
+            Object value = wanted.get(key);
+            if (value != null && value.equals(before.get(key))) result.addAll(lines.subList(start, end));
+            else if (value != null) result.addAll(writeOption(key, value, column));
+            // New options go right behind the one they follow in the new version.
+            if (value != null) {
+                int next = left.indexOf(key) + 1;
+                left.set(next - 1, "");
+                while (next < left.size() && !before.containsKey(left.get(next)) && !left.get(next).isEmpty()) {
+                    result.addAll(writeOption(left.get(next), wanted.get(left.get(next)), column));
+                    left.set(next++, "");
+                }
+            }
+            result.addAll(lines.subList(end, lineOf(options, i + 1, lines.size())));
+        }
+        for (String key : left) {
+            if (!key.isEmpty()) result.addAll(writeOption(key, wanted.get(key), column));
+        }
+        // Something unusual, like parts of the file that refer to each other.
+        Object merged;
+        try {
+            merged = read(String.join("\n", result)).get(id);
+        } catch (YAMLException e) {
+            return plain;
+        }
+        return wanted.equals(merged) ? result : plain;
+    }
+
+    private static List<String> writeOption(String key, Object value, int column) {
+        return List.of(write(Map.of(key, value)).stripTrailing().split("\n", -1)).stream()
+                .map(line -> line.isEmpty() ? line : " ".repeat(column) + line).toList();
     }
 
     private static String endWithNewLine(String text) { return text.endsWith("\n") ? text : text + "\n"; }

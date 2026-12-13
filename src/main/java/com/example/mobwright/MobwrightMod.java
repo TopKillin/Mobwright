@@ -1,12 +1,14 @@
 package com.example.mobwright;
 
+import com.example.mobwright.editor.Editing;
+import com.example.mobwright.editor.Manager;
 import com.example.mobwright.model.SharedFiles;
 import com.example.mobwright.network.DialogPayloads;
 import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.network.FilePayloads;
 import com.example.mobwright.network.PlayAnimationPayload;
 import com.example.mobwright.npc.Conversations;
-import com.example.mobwright.npc.NpcEditing;
+import com.example.mobwright.npc.Disguise;
 import com.mojang.logging.LogUtils;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,7 +34,8 @@ import java.util.function.Consumer;
  *  - mob/      what a custom mob is, loading them, spawning them and their boss bars
  *  - item/     custom items, and running their skills
  *  - drop/     drop tables, and who gets what from them
- *  - npc/      NPCs: what they are, talking to them, and saving changes from the editor
+ *  - npc/      NPCs: what they are, and talking to them
+ *  - editor/   the wand, the manager, and saving changes from the editors. The screens themselves are in client/
  *  - work/     what workers do: their jobs, the task board, and buildings
  *  - skill/    WHEN (Trigger), IF (Condition), WHO (Targeter), DO (Actions), and SkillRunner that runs it all
  *  - faction/  groups that like or hate each other, and the reputation of players
@@ -57,6 +60,8 @@ public class MobwrightMod {
     public MobwrightMod(IEventBus modEventBus) {
         ModAttachments.ATTACHMENT_TYPES.register(modEventBus);
         ModComponents.COMPONENTS.register(modEventBus);
+        ModItems.ITEMS.register(modEventBus);
+        modEventBus.addListener(ModItems::addToCreativeTab);
         ModEntities.ENTITY_TYPES.register(modEventBus);
         modEventBus.addListener(ModEntities::addAttributes);
         modEventBus.addListener(MobwrightMod::registerPayloads);
@@ -70,7 +75,7 @@ public class MobwrightMod {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("6");
+        PayloadRegistrar registrar = event.registrar("7");
         registrar.playToClient(PlayAnimationPayload.TYPE, PlayAnimationPayload.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Show.TYPE, DialogPayloads.Show.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Close.TYPE, DialogPayloads.Close.CODEC, MobwrightMod::toClient);
@@ -84,9 +89,13 @@ public class MobwrightMod {
                 Conversations.answer((ServerPlayer) context.player(), answer.number(), answer.answer()));
         registrar.playToClient(EditorPayloads.Look.TYPE, EditorPayloads.Look.CODEC, MobwrightMod::toClient);
         registrar.playToServer(EditorPayloads.AskLook.TYPE, EditorPayloads.AskLook.CODEC, (ask, context) ->
-                NpcEditing.sendLook((ServerPlayer) context.player(), ask.mob()));
+                Disguise.sendLook((ServerPlayer) context.player(), ask.mob()));
         registrar.playToServer(EditorPayloads.Save.TYPE, EditorPayloads.Save.CODEC, (save, context) ->
-                NpcEditing.save((ServerPlayer) context.player(), save.id(), save.yaml()));
+                Editing.save((ServerPlayer) context.player(), save.kind(), save.id(), save.yaml()));
+        registrar.playToClient(EditorPayloads.Manager.TYPE, EditorPayloads.Manager.CODEC, MobwrightMod::toClient);
+        registrar.playToClient(EditorPayloads.OfferNew.TYPE, EditorPayloads.OfferNew.CODEC, MobwrightMod::toClient);
+        registrar.playToServer(EditorPayloads.Act.TYPE, EditorPayloads.Act.CODEC, (act, context) ->
+                Manager.act((ServerPlayer) context.player(), act));
     }
 
     private static void toClient(CustomPacketPayload payload, IPayloadContext context) {

@@ -1,5 +1,6 @@
 package com.example.mobwright.mob;
 
+import com.example.mobwright.ModAttachments;
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Suggest;
@@ -43,7 +44,8 @@ import java.util.function.Predicate;
 
 /**
  * How a custom mob behaves. The game lets every mob have two lists of goals: things to do, and who to attack.
- * Higher in the list is more important. A list that isn't in the mob's file stays like it is for the normal mob.
+ * Higher in the list is more important. A list that isn't in the mob's file stays like it is for the normal mob, and
+ * "base" in a list stands for everything the normal mob does.
  *
  * @param meleeDamage for mobs that normally don't attack, like a cow
  */
@@ -65,10 +67,15 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
     /** @param mainOption so "melee: 1.2" works as well as "melee: { speed: 1.2 }" */
     private record Type(String mainOption, Reader reader) {}
 
+    /** Not a goal itself: the place in the list where the normal mob's own goals go. */
+    private static final Maker BASE = mob -> null;
+    private static final int FAR = 10_000;
+
     private static final Map<String, Type> GOALS = new LinkedHashMap<>();
     private static final Map<String, Type> TARGETS = new LinkedHashMap<>();
 
     static {
+        GOALS.put("base", new Type("", (options, lookup, damage) -> BASE));
         GOALS.put("swim", new Type("", (options, lookup, damage) -> FloatGoal::new));
         GOALS.put("melee", new Type("speed", (options, lookup, damage) -> {
             double speed = speed(options, 1);
@@ -122,6 +129,7 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
         }));
         GOALS.put("look-around", new Type("", (options, lookup, damage) -> RandomLookAroundGoal::new));
 
+        TARGETS.put("base", new Type("", (options, lookup, damage) -> BASE));
         TARGETS.put("attackers", new Type("", (options, lookup, damage) -> walker(mob -> new HurtByTargetGoal(mob))));
         TARGETS.put("top-threat", new Type("", (options, lookup, damage) -> Threat.TargetGoal::new));
         TARGETS.put("players", nearest((mob, other) -> other instanceof Player));
@@ -174,11 +182,18 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
             }
             // Just a name is the same as a name with no options.
             ConfigNode options = item.isMap() ? item.get(name).asOptions(type.mainOption()) : item.empty();
-            makers.add(type.reader().read(options, lookup, damage));
+            Maker maker = type.reader().read(options, lookup, damage);
+            if (maker == BASE && makers.contains(BASE)) item.error("'base' can only be in the list once");
+            makers.add(maker);
             options.finish();
         }
         return List.copyOf(makers);
     }
+
+    /** For the editor. */
+    public static Set<String> goalNames() { return GOALS.keySet(); }
+
+    public static Set<String> targetNames() { return TARGETS.keySet(); }
 
     /** True if the file gives it an attack, even if the normal mob has none. */
     boolean replacesGoals() { return goals != null; }
@@ -187,30 +202,73 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
 
     /** Gives a mob these goals. Can be called again after a reload. */
     void apply(Mob mob) {
-        if (goals != null) {
-            mob.clearRestriction();
-            replace(mob, mob.goalSelector, goal -> true, goals);
-        }
+        Changes changes = mob.getData(ModAttachments.AI_CHANGES);
+        if (goals != null) mob.clearRestriction();
+        replace(mob, mob.goalSelector, changes.goals, goals == null ? List.of() : goals, goals == null);
+
         List<Maker> wanted = new ArrayList<>();
         if (threat) wanted.add(Threat.TargetGoal::new);
-        if (targets != null) {
-            wanted.addAll(targets);
-            replace(mob, mob.targetSelector, goal -> true, wanted);
-        } else {
+        if (targets != null) wanted.addAll(targets);
+        int base = targets == null ? wanted.size() : wanted.indexOf(BASE);
+        if (base >= 0) {
             // Summoned with a player's item: it helps that player.
-            wanted.add(each -> new MastersTarget(each, true));
-            wanted.add(each -> new HostileTargetGoal(each, other -> Factions.isHostile(each, other)));
-            replace(mob, mob.targetSelector, goal -> goal instanceof HostileTargetGoal || goal instanceof Threat.TargetGoal
-                    || goal instanceof MastersTarget, wanted);
+            wanted.add(base, each -> new MastersTarget(each, true));
+            wanted.add(base + 1, each -> new HostileTargetGoal(each, other -> Factions.isHostile(each, other)));
+        }
+        replace(mob, mob.targetSelector, changes.targets, wanted, targets == null);
+    }
+
+    /** What we did to a mob's goals, so it can be undone when its file changes. Not saved: a loaded mob starts fresh. */
+    public static final class Changes {
+        private static final class Part {
+            final List<Goal> added = new ArrayList<>();
+            final List<WrappedGoal> removed = new ArrayList<>();
+            boolean onlyOurs;
+
+            void removeOthers(GoalSelector selector) {
+                if (!onlyOurs || selector.getAvailableGoals().size() == added.size()) return;
+                for (WrappedGoal goal : List.copyOf(selector.getAvailableGoals())) {
+                    if (added.contains(goal.getGoal())) continue;
+                    removed.add(goal);
+                    selector.removeGoal(goal.getGoal());
+                }
+            }
+        }
+
+        private final Part goals = new Part();
+        private final Part targets = new Part();
+
+        /** Bosses of other mods get their goals when they first move, or later in a fight. Called every tick. */
+        void removeOthers(Mob mob) {
+            goals.removeOthers(mob.goalSelector);
+            targets.removeOthers(mob.targetSelector);
         }
     }
 
-    private static void replace(Mob mob, GoalSelector selector, Predicate<Goal> old, List<Maker> makers) {
-        List.copyOf(selector.getAvailableGoals()).stream().map(WrappedGoal::getGoal).filter(old).forEach(selector::removeGoal);
-        int priority = 0;
+    /** @param keep keeps the normal goals, even if {@link #BASE} isn't in the list. Ours come first then. */
+    private static void replace(Mob mob, GoalSelector selector, Changes.Part changes, List<Maker> makers, boolean keep) {
+        changes.added.forEach(selector::removeGoal);
+        changes.added.clear();
+        changes.onlyOurs = !keep && !makers.contains(BASE);
+        if (changes.onlyOurs) {
+            changes.removeOthers(selector);
+        } else {
+            changes.removed.forEach(goal -> selector.addGoal(goal.getPriority(), goal.getGoal()));
+            changes.removed.clear();
+        }
+        // Far away from the numbers that normal mobs use. Bosses of other mods add and remove goals during a fight, so
+        // theirs have to stay exactly as they are. Lower is more important.
+        int priority = -FAR;
         for (Maker maker : makers) {
+            if (maker == BASE) {
+                priority = FAR;
+                continue;
+            }
             Goal goal = maker.make(mob);
-            if (goal != null) selector.addGoal(priority, goal);
+            if (goal != null) {
+                selector.addGoal(priority, goal);
+                changes.added.add(goal);
+            }
             priority++;
         }
     }

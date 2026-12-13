@@ -1,5 +1,7 @@
 package com.example.mobwright.npc;
 
+import com.example.mobwright.editor.Editing;
+import com.example.mobwright.editor.EntryKind;
 import com.example.mobwright.faction.Faction;
 import com.example.mobwright.faction.Factions;
 import com.example.mobwright.mob.Mobs;
@@ -395,10 +397,10 @@ class FactionAndRoleTest {
         draft.setRole("trader");
         assertEquals(yaml, draft.yaml(), "trying another role doesn't lose anything");
         game.run(level -> {
-            assertEquals(List.of(), NpcEditing.write("a", yaml, level.registryAccess()));
-            assertTrue(NpcEditing.write("a", "a:\n  role: { type: trader, trades: [ { item: 99 cake, price: egg } ] }\n", level.registryAccess())
+            assertEquals(List.of(), Editing.write(EntryKind.NPC, "a", yaml, level.registryAccess()));
+            assertTrue(Editing.write(EntryKind.NPC, "a", "a:\n  role: { type: trader, trades: [ { item: 99 cake, price: egg } ] }\n", level.registryAccess())
                     .toString().contains("between 1 and 1"));
-            assertTrue(NpcEditing.write("a", "a:\n  role: gard\n", level.registryAccess()).toString().contains("Did you mean 'guard'?"));
+            assertTrue(Editing.write(EntryKind.NPC, "a", "a:\n  role: gard\n", level.registryAccess()).toString().contains("Did you mean 'guard'?"));
         });
     }
 }

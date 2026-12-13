@@ -1,5 +1,6 @@
 package com.example.mobwright;
 
+import com.example.mobwright.mob.MobAi;
 import com.example.mobwright.mob.MobData;
 import com.example.mobwright.model.ModelLook;
 import com.mojang.serialization.Codec;
@@ -24,6 +25,10 @@ public final class ModAttachments {
     /** The mob's Blockbench model and how to use it. Sent to players, not saved: it comes from the mob file. */
     public static final Supplier<AttachmentType<ModelLook>> MODEL = ATTACHMENT_TYPES.register("model",
             () -> AttachmentType.builder(() -> ModelLook.NONE).sync(ModelLook.CODEC).build());
+
+    /** On a custom mob with its own behaviour: what we changed. Not saved. */
+    public static final Supplier<AttachmentType<MobAi.Changes>> AI_CHANGES = ATTACHMENT_TYPES.register("ai_changes",
+            () -> AttachmentType.builder(MobAi.Changes::new).build());
 
     /** On a summoned mob: who summoned it. Saved. */
     public static final Supplier<AttachmentType<UUID>> MASTER = ATTACHMENT_TYPES.register("master",

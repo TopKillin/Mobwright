@@ -2,10 +2,13 @@ package com.example.mobwright.npc;
 
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModEntities;
+import com.example.mobwright.editor.Editing;
+import com.example.mobwright.network.EditorPayloads;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
@@ -17,6 +20,7 @@ import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 
@@ -43,6 +47,13 @@ public final class Disguise {
 
     public static List<EntityType<?>> all() {
         return BuiltInRegistries.ENTITY_TYPE.stream().<EntityType<?>>map(type -> type).filter(Disguise::isPossible).toList();
+    }
+
+    /** The editor wants to show what a mob looks like. */
+    public static void sendLook(ServerPlayer player, String mob) {
+        EntityType<?> type = Editing.mayEdit(player) ? EntityType.byString(mob).orElse(null) : null;
+        if (type == null || !isPossible(type)) return;
+        PacketDistributor.sendToPlayer(player, new EditorPayloads.Look(mob, create(player.serverLevel(), type, player.position())));
     }
 
     /** Describes a new mob of this kind. Empty if it can't be made. */

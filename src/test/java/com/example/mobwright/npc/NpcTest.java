@@ -1,5 +1,7 @@
 package com.example.mobwright.npc;
 
+import com.example.mobwright.editor.Editing;
+import com.example.mobwright.editor.EntryKind;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.mob.TestServer;
 import net.minecraft.nbt.CompoundTag;
@@ -248,7 +250,7 @@ class NpcTest {
             draft.setText("title", "");
             draft.setGear("head", "iron_helmet");
             draft.setFlag("slim", true, false);
-            assertEquals(List.of(), NpcEditing.write("tom", draft.yaml(), level.registryAccess()));
+            assertEquals(List.of(), Editing.write(EntryKind.NPC, "tom", draft.yaml(), level.registryAccess()));
             Mobs.reload(level.getServer());
             assertEquals("Tim", npc.getName().getString());
             assertEquals("", npc.title().getString());
@@ -268,15 +270,15 @@ class NpcTest {
             assertProblem("no page called 'nowhere'", "tom:\n  dialog:\n    start: { text: a, answers: [ { text: b, go-to: nowhere } ] }\n", level);
             assertProblem("strange", "tom:\n  name: a\nann:\n  name: hacked\n", level);
             assertProblem("strange", "", level);
-            assertTrue(NpcEditing.write("../evil", "../evil:\n  name: a\n", level.registryAccess()).getFirst().contains("ids"));
-            assertTrue(NpcEditing.write("tom", "x".repeat(NpcEditing.MAX_LENGTH + 1), level.registryAccess()).getFirst().contains("too big"));
+            assertTrue(Editing.write(EntryKind.NPC, "../evil", "../evil:\n  name: a\n", level.registryAccess()).getFirst().contains("ids"));
+            assertTrue(Editing.write(EntryKind.NPC, "tom", "x".repeat(Editing.MAX_LENGTH + 1), level.registryAccess()).getFirst().contains("too big"));
         });
         assertEquals(before, Files.readString(folder.resolve("npcs/test.yml")));
         assertFalse(Files.exists(folder.resolve("evil.yml")));
     }
 
     private static void assertProblem(String expected, String yaml, net.minecraft.server.level.ServerLevel level) {
-        String problems = NpcEditing.write("tom", yaml, level.registryAccess()).toString();
+        String problems = Editing.write(EntryKind.NPC, "tom", yaml, level.registryAccess()).toString();
         assertTrue(problems.contains(expected), problems);
     }
 
@@ -285,8 +287,8 @@ class NpcTest {
         String before = Files.readString(folder.resolve("npcs/test.yml"));
         ServerPlayer player = game.addPlayer(SPOT);
         game.run(level -> {
-            assertFalse(NpcEditing.mayEdit(player));
-            NpcEditing.save(player, "tom", "tom:\n  name: hacked\n");
+            assertFalse(Editing.mayEdit(player));
+            Editing.save(player, EntryKind.NPC, "tom", "tom:\n  name: hacked\n");
         });
         assertEquals(before, Files.readString(folder.resolve("npcs/test.yml")));
     }
@@ -294,11 +296,11 @@ class NpcTest {
     @Test
     void createsANewFile() {
         game.run(level -> {
-            assertEquals(List.of(), NpcEditing.create("night_guard", level.registryAccess()));
+            assertEquals(List.of(), Editing.create(EntryKind.NPC, "night_guard", "", level.registryAccess()));
             Mobs.reload(level.getServer());
             assertEquals("Night guard", Mobs.npcs().get("night_guard").name().getString());
-            assertFalse(NpcEditing.create("night_guard", level.registryAccess()).isEmpty());
-            assertFalse(NpcEditing.create("tom", level.registryAccess()).isEmpty());
+            assertFalse(Editing.create(EntryKind.NPC, "night_guard", "", level.registryAccess()).isEmpty());
+            assertFalse(Editing.create(EntryKind.NPC, "tom", "", level.registryAccess()).isEmpty());
         });
         assertTrue(Files.exists(folder.resolve("npcs/night_guard.yml")));
     }

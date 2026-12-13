@@ -3,11 +3,13 @@ package com.example.mobwright.client;
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModAttachments;
 import com.example.mobwright.ModEntities;
+import com.example.mobwright.editor.EntryKind;
 import com.example.mobwright.network.DialogPayloads;
 import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.network.FilePayloads;
 import com.example.mobwright.network.PlayAnimationPayload;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.packs.PackType;
@@ -70,14 +72,34 @@ public final class MobwrightClient {
                 if (minecraft.screen instanceof DialogScreen screen && screen.isShowing(close.number())) minecraft.setScreen(null);
             }
             case EditorPayloads.Open open -> {
-                if (minecraft.level != null) minecraft.setScreen(new NpcEditorScreen(open, minecraft.level));
+                if (minecraft.level == null) return;
+                ManagerScreen back = managerBehind(minecraft.screen);
+                minecraft.setScreen(open.kind() == EntryKind.MOB ? new MobEditorScreen(open, minecraft.level, back)
+                        : new NpcEditorScreen(open, minecraft.level, back));
             }
             case EditorPayloads.Look look -> LookPreviews.receive(look);
             case EditorPayloads.SaveResult result -> {
-                if (minecraft.screen instanceof NpcEditorScreen screen) screen.onResult(result);
+                if (minecraft.screen instanceof EditorScreen<?> screen) screen.onResult(result);
             }
+            case EditorPayloads.Manager manager -> {
+                ManagerScreen open = managerBehind(minecraft.screen);
+                if (open != null) open.update(manager);
+                else if (manager.open() && minecraft.level != null) minecraft.setScreen(new ManagerScreen(manager, minecraft.level));
+                if (minecraft.screen instanceof NewEntryScreen screen && !manager.good()) screen.problem(manager.message());
+            }
+            case EditorPayloads.OfferNew offer -> minecraft.setScreen(NewEntryScreen.create(null, EntryKind.MOB, offer.base()));
             default -> MobwrightMod.LOGGER.warn("Unexpected message {}", payload.type());
         }
+    }
+
+    /** The manager that's open, or that comes back when the screen on top of it closes. */
+    @Nullable
+    private static ManagerScreen managerBehind(@Nullable Screen screen) {
+        return switch (screen) {
+            case ManagerScreen manager -> manager;
+            case NewEntryScreen entry -> entry.manager();
+            case null, default -> null;
+        };
     }
 
     private void addModelFolder(AddPackFindersEvent event) {

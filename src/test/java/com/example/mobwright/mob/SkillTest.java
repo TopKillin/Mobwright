@@ -359,6 +359,47 @@ class SkillTest {
     }
 
     @Test
+    void baseKeepsWhatTheNormalMobDoes() throws Exception {
+        load("plain: { base: zombie }");
+        Mob mob = spawn("plain");
+        List<String> normalGoals = new java.util.ArrayList<>(goals(mob.goalSelector));
+        List<String> normalTargets = goals(mob.targetSelector);
+
+        load("plain: { base: zombie, goals: [ leap: 0.5, base, look-around ], targets: [ base, animals ] }");
+        List<String> more = goals(mob.goalSelector);
+        assertEquals("LeapAtTargetGoal", more.getFirst());
+        assertEquals("RandomLookAroundGoal", more.getLast());
+        assertEquals(normalGoals, more.subList(1, more.size() - 1));
+        assertEquals(normalTargets.size() + 1, goals(mob.targetSelector).size());
+        assertTrue(goals(mob.targetSelector).containsAll(normalTargets));
+
+        // Changing the file doesn't lose the normal ones, and nothing is there twice.
+        load("plain: { base: zombie, goals: [ swim ], targets: [] }");
+        assertEquals(List.of("FloatGoal"), goals(mob.goalSelector));
+        assertEquals(List.of(), goals(mob.targetSelector));
+        // Some mobs get more goals later. They have to stay out, but can come back with the others.
+        game.run(level -> mob.goalSelector.addGoal(1, new net.minecraft.world.entity.ai.goal.RandomLookAroundGoal(mob)));
+        game.ticks(2);
+        assertEquals(List.of("FloatGoal"), goals(mob.goalSelector));
+        load("plain: { base: zombie, goals: [ base ] }");
+        assertEquals(normalGoals.size() + 1, goals(mob.goalSelector).size());
+        game.run(level -> mob.goalSelector.removeAllGoals(goal -> goal.getClass() == net.minecraft.world.entity.ai.goal.RandomLookAroundGoal.class));
+        normalGoals.remove("RandomLookAroundGoal");
+        assertEquals(normalGoals, goals(mob.goalSelector));
+        assertEquals(normalTargets, goals(mob.targetSelector));
+        load("plain: { base: zombie }");
+        assertEquals(normalGoals, goals(mob.goalSelector));
+        assertEquals(normalTargets, goals(mob.targetSelector));
+        assertProblem("goals: [ base, swim, base ]", "once");
+    }
+
+    /** The names of a mob's goals, the most important first. */
+    private static List<String> goals(net.minecraft.world.entity.ai.goal.GoalSelector selector) {
+        return selector.getAvailableGoals().stream().sorted(java.util.Comparator.comparingInt(net.minecraft.world.entity.ai.goal.WrappedGoal::getPriority)
+                .thenComparing(goal -> goal.getGoal().getClass().getName())).map(goal -> goal.getGoal().getClass().getSimpleName()).toList();
+    }
+
+    @Test
     void ownGoalsReplaceTheNormalOnes() throws Exception {
         load("""
                 angry_cow:

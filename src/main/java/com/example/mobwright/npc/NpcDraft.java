@@ -1,21 +1,18 @@
 package com.example.mobwright.npc;
 
 import com.example.mobwright.config.YamlText;
+import com.example.mobwright.editor.Draft;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * An NPC while it's being changed in the editor. Unlike {@link NpcDefinition} it may have mistakes in it:
- * the server checks it when it's saved. Options the editor doesn't know are kept as they are.
- */
-public final class NpcDraft {
+/** An NPC while it's being changed in the editor. See {@link Draft}. */
+public final class NpcDraft extends Draft {
     public static final class Page {
         public String name;
         public String text;
@@ -54,9 +51,6 @@ public final class NpcDraft {
     private static final List<String> ORDER = List.of("name", "title", "skin", "player-skin", "slim", "model", "looks-like", "scale", "equipment",
             "look-at-players", "wander", "can-be-hurt", "health", "faction", "role");
 
-    private final String id;
-    private final Map<String, Object> options;
-    private final Map<String, Object> equipment;
     /** Its job, or empty. */
     private String role = "";
     /** The options of every job that was chosen so far, so trying another one doesn't lose them. */
@@ -64,28 +58,15 @@ public final class NpcDraft {
     /** Empty if it doesn't talk. Otherwise the first one is where a talk begins. */
     public final List<Page> pages = new ArrayList<>();
 
-    /** Reads what {@link NpcEditing} sent. */
+    /** Reads what {@link com.example.mobwright.editor.Editing} sent. */
     public NpcDraft(String id, String yaml) {
-        this.id = id;
-        this.options = mapOrEmpty(YamlText.read(yaml).get(id));
-        this.equipment = mapOrEmpty(options.remove("equipment"));
+        super(id, yaml);
         Object job = options.remove("role");
         Map<String, Object> jobOptions = mapOrEmpty(job);
         role = job instanceof String text ? text : textOf(jobOptions.remove("type"));
         if (!role.isEmpty()) roleOptions.put(role, jobOptions);
         readPages(options.remove("dialog"));
     }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> mapOrEmpty(@Nullable Object value) {
-        return value instanceof Map ? (Map<String, Object>) value : new LinkedHashMap<>();
-    }
-
-    private static List<?> listOf(@Nullable Object value) {
-        return value == null ? List.of() : value instanceof List<?> list ? list : List.of(value);
-    }
-
-    private static String textOf(@Nullable Object value) { return value instanceof String text ? text : ""; }
 
     private void readPages(@Nullable Object dialog) {
         if (dialog instanceof String text) pages.add(new Page(Dialog.START, text));
@@ -105,19 +86,9 @@ public final class NpcDraft {
         });
     }
 
-    /** How it will look in the file. */
+    @Override
     public String yaml() {
-        Map<String, Object> result = new LinkedHashMap<>();
-        for (String key : ORDER) {
-            if (key.equals("equipment")) {
-                if (!equipment.isEmpty()) result.put(key, equipment);
-            } else if (key.equals("role")) {
-                if (!role.isEmpty()) result.put(key, writeRole());
-            } else if (options.containsKey(key)) {
-                result.put(key, options.get(key));
-            }
-        }
-        options.forEach(result::putIfAbsent);
+        Map<String, Object> result = inOrder(ORDER, role.isEmpty() ? Map.of() : Map.of("role", writeRole()));
         if (!pages.isEmpty()) {
             Map<String, Object> dialog = new LinkedHashMap<>();
             for (Page page : pages) dialog.put(page.name, writePage(page));
@@ -148,34 +119,6 @@ public final class NpcDraft {
         }
         if (!answers.isEmpty()) result.put("answers", answers);
         return result;
-    }
-
-    // ------------------------------------------------------------------ simple options
-
-    public String text(String key) { return textOf(options.get(key)); }
-
-    /** An empty text removes the option. */
-    public void setText(String key, String value) { put(options, key, value); }
-
-    public boolean flag(String key, boolean normally) {
-        return switch (text(key).toLowerCase(Locale.ROOT)) {
-            case "true", "yes", "on" -> true;
-            case "false", "no", "off" -> false;
-            default -> normally;
-        };
-    }
-
-    public void setFlag(String key, boolean value, boolean normally) {
-        setText(key, value == normally ? "" : Boolean.toString(value));
-    }
-
-    public String gear(String slot) { return textOf(equipment.get(slot)); }
-
-    public void setGear(String slot, String item) { put(equipment, slot, item); }
-
-    private static void put(Map<String, Object> map, String key, String value) {
-        if (value.isBlank()) map.remove(key);
-        else map.put(key, value);
     }
 
     // ------------------------------------------------------------------ job

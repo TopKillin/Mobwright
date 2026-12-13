@@ -2,9 +2,10 @@ package com.example.mobwright.command;
 
 import com.example.mobwright.ModEntities;
 import com.example.mobwright.config.Suggest;
+import com.example.mobwright.editor.Editing;
+import com.example.mobwright.editor.EntryKind;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.npc.NpcDefinition;
-import com.example.mobwright.npc.NpcEditing;
 import com.example.mobwright.npc.NpcEntity;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -50,7 +51,7 @@ final class NpcCommand {
         CommandSourceStack source = context.getSource();
         ServerPlayer player = source.getPlayerOrException();
         String id = StringArgumentType.getString(context, "id");
-        List<String> problems = NpcEditing.create(id, source.registryAccess());
+        List<String> problems = Editing.create(EntryKind.NPC, id, "", source.registryAccess());
         if (!problems.isEmpty()) {
             source.sendFailure(Component.literal(String.join("\n", problems)));
             return 0;
@@ -58,7 +59,7 @@ final class NpcCommand {
         Mobs.reload(source.getServer());
         NpcDefinition npc = find(context);
         if (npc == null || !put(source, npc)) return 0;
-        NpcEditing.open(player, id);
+        Editing.open(player, EntryKind.NPC, id);
         return 1;
     }
 
@@ -73,7 +74,7 @@ final class NpcCommand {
         ServerPlayer player = context.getSource().getPlayerOrException();
         NpcDefinition npc = find(context);
         if (npc == null) return 0;
-        NpcEditing.open(player, npc.id());
+        Editing.open(player, EntryKind.NPC, npc.id());
         return 1;
     }
 

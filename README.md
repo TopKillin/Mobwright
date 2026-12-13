@@ -6,7 +6,7 @@ Mobs and items are simple text files. NPCs can also be changed in the game. No J
 **What works now:** custom mobs with skills, boss phases, projectiles, minions, their own behaviour and threat; shared
 skills; drops, Blockbench models, boss bars and spawners; mobs that appear in the world by themselves; custom items with
 stats and skills; shared drop tables and rewards for everyone who helped; mobs that cast spells from the MagicSpells mod;
-factions and reputation; and NPCs with an in-game editor, skins, dialogs and jobs: traders, guards, followers, and workers
+factions and reputation; a wand to make and change mobs and NPCs in the game; and NPCs with skins, dialogs and jobs: traders, guards, followers, and workers
 who farm, cut trees, mine, carry things and build houses.
 **Later:** quests, leaders and settlements.
 
@@ -19,7 +19,22 @@ You need Java 21 and IntelliJ, the same as for MagicSpellsNeo.
 1. In IntelliJ choose *File → Open* and pick the `Mobwright` folder. Wait for the progress bar at the bottom.
 2. Open the **Gradle** panel (elephant icon, right side), then *Mobwright → Tasks → mod development*, and
    double-click **runClient**.
-3. Create a Creative world and type `/mobwright spawn ember_brute` or `/mobwright npc place baker`.
+3. Create a Creative world and type `/mobwright wand`. Right-click with it to see all mobs and NPCs.
+
+### The wand
+
+You also find it in the Creative menu under *Tools & Utilities*. Only people who may use commands can use it.
+
+| Right-click | What happens |
+|---|---|
+| the air | Opens the manager: all your mobs and NPCs, with buttons to make, edit, copy, place and delete them |
+| the ground | Places the one you chose with **Use wand** in the manager, or the one you made last |
+| one of your mobs or NPCs | Opens its editor |
+| an ordinary mob, also from another mod | Makes your own version of it |
+| one of your mobs or NPCs, holding Shift | Removes it from the world. Its file stays |
+
+**Delete** in the manager takes something out of its file, but keeps the text in `config/mobwright/deleted/`. To bring it
+back, move that file to `mobs/` or `npcs/` and type `/mobwright reload`.
 
 ## 2. Commands
 
@@ -27,6 +42,9 @@ You need cheats on (or to be an admin on a server), except for `/mobwright reput
 
 | Command | What it does |
 |---|---|
+| `/mobwright wand` | Gives you the wand |
+| `/mobwright manager` | Opens the list with all mobs and NPCs, without the wand |
+| `/mobwright edit <mob>` | Opens the editor of a mob |
 | `/mobwright spawn <mob> [amount] [x y z]` | Spawns a mob where you stand, or at a position. Normal mobs and those from other mods work too |
 | `/mobwright list` | Shows all your mobs. Click one to fill in the spawn command |
 | `/mobwright list <mod>` | Shows all mobs from another mod, or from Minecraft itself: `/mobwright list minecraft` |
@@ -105,6 +123,26 @@ goblin:                      # the id: small letters, numbers, _ and -
   drops:
     - { item: emerald, amount: 1-2, chance: 50% }
 ```
+
+### In the game
+
+Press **New mob** in the manager (or right-click an ordinary mob with the wand), give it an id and choose its base. Point
+at any box to see what it's for. Empty boxes show in grey what it has now.
+
+| Tab | What's there |
+|---|---|
+| **Look** | Base, name, Blockbench model, size, baby, glowing |
+| **Stats** | Health, damage, armor, speed and so on |
+| **Gear** | What it holds and wears, and how often that drops |
+| **Goals** | What it does. Press **Change it** to add to what it does now, or to leave things out |
+| **Targets** | Its faction, and who it attacks |
+| **Drops** | XP, and what it drops |
+| **Boss** | The boss bar |
+| **Skills** | Only shows them. You write skills in the file |
+
+**Save** also changes the ones that are already in the world, except for their base. If something is wrong, the editor says
+what, and nothing is saved. If you change the file yourself, type `/mobwright reload` **before** you open the editor, or
+its **Save** puts back the old text.
 
 ### Mobs from other mods
 
@@ -343,8 +381,25 @@ wolf_rider:
   targets: [attackers, players, mobs: [sheep, pig]]
 ```
 
+**To add something and keep what the mob already does, put `base` in the list.** It stands for everything the normal mob
+does. What you write before it is more important than that, and what you write after it is only done when the mob has
+nothing else to do. This is also how you build on a boss from another mod without losing its own attacks:
+
+```yaml
+angry_captain:
+  base: "othermod:captain"
+  goals: [leap: 0.5, base]           # jumps at you, and fights like always
+  targets: [base, villagers]         # attacks whoever it normally does, and villagers too
+  skills:                            # skills always come on top, so they don't need this
+    - when: hurt
+      if: { chance: 20% }
+      target: self
+      do: [ effect: { id: strength, seconds: 5 } ]
+```
+
 | Goal | Option | |
 |---|---|---|
+| `base` | | Everything the normal mob does. Also works in `targets` |
 | `swim` | | Doesn't sink. Almost every mob needs it |
 | `melee` | `speed` (1) | Runs to its target and hits it. Works for peaceful mobs too |
 | `shoot` | `range` (15), `every` (2), `speed` | For mobs that can shoot. Skeletons have to hold a bow |
@@ -591,7 +646,7 @@ their reputation is too low, even if its `base` is a zombie. NPCs don't talk to 
 ## 9. NPCs
 
 Type `/mobwright npc create guard`. A new NPC appears where you stand, and its editor opens. To change it later, be in
-Creative and **Shift + right-click** it. Point at any box to see what it's for.
+Creative and **Shift + right-click** it, or use the wand. Point at any box to see what it's for.
 
 | Tab | What's there |
 |---|---|
@@ -656,7 +711,7 @@ guard:
 - An answer can be only for some players: `min-reputation: 50` or `max-reputation: 0`, with the NPC's faction.
 - An answer can do more than run a command, like `give` or `cast-spell`, but that can only be written in the file.
   The editor shows *(see file)* for those and leaves them alone.
-- When you save in the editor, `#` comments **inside** that NPC are lost. The rest of the file stays as it was.
+- The editor only rewrites the options you changed. `#` comments inside those are lost, all others stay.
 - To move an NPC, remove it and place it again.
 - Only admins can edit NPCs. An answer's command runs for anyone who clicks it, so think about what it can do.
 
@@ -871,5 +926,5 @@ To add a new skill action, look at the top of `skill/Actions.java`. It's one lin
 - `gradlew.bat test` runs the automated tests. They start a small Minecraft server in memory and try out mobs and NPCs in it.
 - `gradlew.bat runVisualCheck` starts the real game, plays through the example mobs by itself and saves pictures in
   `run/visual-check/screenshots`. If the MagicSpellsNeo project is next to this one and has been built, it also tries
-  some spells. Add `-Ponly=npcs` to check only the NPCs, or
+  some spells. Add `-Ponly=npcs` to check only the NPCs, `-Ponly=editor` for the wand and the mob editor, or
   `-Ponly=jobs` for only their jobs and the bigger skills, `-Ponly=items`, `-Ponly=work` or `-Ponly=models`.
