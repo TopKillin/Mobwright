@@ -34,6 +34,7 @@ import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
@@ -130,10 +131,18 @@ public final class Mobs {
     }
 
     /** True if this mob has this custom id, or this normal id ("zombie") if there's no custom mob with that name. */
-    static boolean is(Mob mob, String id) {
+    public static boolean is(Mob mob, String id) {
         MobData data = dataOf(mob);
         if (definitions().containsKey(id)) return data != null && data.id().equals(id);
         return data == null && EntityType.getKey(mob.getType()).equals(ResourceLocation.tryParse(id));
+    }
+
+    /**
+     * True for zombies and the like. Other mods don't always mark theirs the way Minecraft does, but then they put them
+     * in a group of mobs that isn't friendly.
+     */
+    public static boolean isMonster(LivingEntity mob) {
+        return mob instanceof Enemy || mob instanceof Mob && !mob.getType().getCategory().isFriendly();
     }
 
     /** Gives a mob that was just created or loaded what its file says but the game doesn't save. */

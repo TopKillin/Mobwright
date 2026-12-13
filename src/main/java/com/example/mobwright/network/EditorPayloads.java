@@ -1,6 +1,7 @@
 package com.example.mobwright.network;
 
 import com.example.mobwright.MobwrightMod;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -44,6 +45,26 @@ public final class EditorPayloads {
 
         @Override
         public Type<SaveResult> type() { return TYPE; }
+    }
+
+    /** Client to server: what does this mob look like? */
+    public record AskLook(String mob) implements CustomPacketPayload {
+        public static final Type<AskLook> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MobwrightMod.MODID, "editor_ask_look"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, AskLook> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, AskLook::mob, AskLook::new);
+
+        @Override
+        public Type<AskLook> type() { return TYPE; }
+    }
+
+    /** Server to client: the answer, see {@link com.example.mobwright.npc.Disguise}. */
+    public record Look(String mob, CompoundTag look) implements CustomPacketPayload {
+        public static final Type<Look> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MobwrightMod.MODID, "editor_look"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, Look> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, Look::mob, ByteBufCodecs.COMPOUND_TAG, Look::look, Look::new);
+
+        @Override
+        public Type<Look> type() { return TYPE; }
     }
 
     private EditorPayloads() {}

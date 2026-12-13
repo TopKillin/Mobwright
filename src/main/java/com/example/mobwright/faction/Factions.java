@@ -3,6 +3,7 @@ package com.example.mobwright.faction;
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModAttachments;
 import com.example.mobwright.faction.Faction.Standing;
+import com.example.mobwright.mob.HealthLoss;
 import com.example.mobwright.mob.Minions;
 import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.mob.Mobs;
@@ -120,7 +121,7 @@ public final class Factions {
     @SubscribeEvent
     static void onDamaged(LivingDamageEvent.Post event) {
         LivingEntity victim = event.getEntity();
-        if (victim.level().isClientSide || event.getNewDamage() <= 0) return;
+        if (victim.level().isClientSide || HealthLoss.from(event) <= 0) return;
         Faction faction = of(victim);
         if (faction == null || !(event.getSource().getEntity() instanceof LivingEntity attacker) || attacker == victim) return;
         if (sameFaction(victim, attacker)) return;

@@ -92,7 +92,7 @@ public final class MobEvents {
     @SubscribeEvent
     static void onDamaged(LivingDamageEvent.Post event) {
         LivingEntity victim = event.getEntity();
-        if (victim.level().isClientSide || event.getNewDamage() <= 0) return;
+        if (victim.level().isClientSide || HealthLoss.from(event) <= 0) return;
         LivingEntity attacker = event.getSource().getEntity() instanceof LivingEntity living ? living : null;
         if (attacker instanceof Mob mob && attacker != victim && !SkillRunner.isActing(mob)) {
             SkillRunner.fire(mob, Trigger.ATTACK, victim);

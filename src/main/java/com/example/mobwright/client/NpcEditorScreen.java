@@ -27,6 +27,7 @@ import net.minecraft.commands.arguments.item.ItemParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -134,11 +135,23 @@ final class NpcEditorScreen extends Screen {
         textRow(3, "Or player skin", "player-skin", "", "Name of a Minecraft player. It wears whatever skin they have now");
         flagRow(4, "Slim arms", "slim", false, "Narrow arms, for skins made for the Alex model");
         choiceRow(5, "Model", "model", "None (use skin)", files("geo", ".geo.json"), "Blockbench models from config/mobwright/models");
-        textRow(6, "Size", "scale", "1", "1 is normal, 2 is twice as big");
+        mobRow(6);
+        textRow(7, "Size", "scale", "1", "1 is normal, 2 is twice as big");
         addRenderableWidget(Button.builder(Component.literal("Find new files"), button ->
                         ClientFiles.refresh().thenRunAsync(this::rebuildIfOpen, minecraft))
                 .tooltip(Tooltip.create(Component.literal("Loads skins and models you just added to your own folders")))
                 .bounds(8, height - 50, PREVIEW_WIDTH - 4, 20).build());
+    }
+
+    private void mobRow(int row) {
+        String current = draft.text("looks-like");
+        String name = current.isBlank() ? MobPickerScreen.NONE
+                : EntityType.byString(current).map(type -> type.getDescription().getString()).orElse(current);
+        labels.add(new Label("Looks like", formX(), TOP + row * ROW + 6));
+        addRenderableWidget(Button.builder(Component.literal(name), button -> minecraft.setScreen(new MobPickerScreen(this, minecraft.level,
+                        current, chosen -> draft.setText("looks-like", chosen))))
+                .tooltip(Tooltip.create(Component.literal("Any mob in the game, also from other mods. If you chose a model, that one is used instead")))
+                .bounds(formX() + LABEL_WIDTH, TOP + row * ROW, formWidth() - LABEL_WIDTH, 20).build());
     }
 
     private void rebuildIfOpen() {
@@ -477,6 +490,7 @@ final class NpcEditorScreen extends Screen {
 
     @Override
     public void tick() {
+        preview.setDisguise(LookPreviews.of(draft.text("looks-like")));
         String now = draft.yaml();
         if (now.equals(previewed)) return;
         previewed = now;
@@ -496,14 +510,20 @@ final class NpcEditorScreen extends Screen {
         }
     }
 
+    /** Big mobs are drawn smaller, so they fit. */
+    static void drawPreview(GuiGraphics graphics, NpcEntity npc, int left, int top, int right, int bottom, int mouseX, int mouseY) {
+        float size = Math.max(1, Math.max(npc.getBbHeight() / 1.9f, npc.getBbWidth() / 1.2f));
+        InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, left, top, right, bottom, Math.max(4, Math.round(50 / size)), 0.0625f,
+                mouseX, mouseY, npc);
+    }
+
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         for (Label label : labels) graphics.drawString(font, label.text(), label.x(), label.y(), LABEL_COLOR);
         if (tab != Tab.DIALOG) {
             int bottom = height - (tab == Tab.LOOK ? 54 : 30);
-            InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, 8, TOP, 8 + PREVIEW_WIDTH - 4, bottom, 50, 0.0625f,
-                    mouseX, mouseY, preview);
+            drawPreview(graphics, preview, 8, TOP, 8 + PREVIEW_WIDTH - 4, bottom, mouseX, mouseY);
         }
         List<FormattedCharSequence> lines = font.split(status, width - 144);
         for (int i = 0; i < Math.min(2, lines.size()); i++) {

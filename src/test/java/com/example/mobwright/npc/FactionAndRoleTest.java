@@ -58,6 +58,8 @@ class FactionAndRoleTest {
                   faction: town
                   role: { type: guard, damage: 8, range: 12 }
                   dialog: Hello
+                calm_guard:
+                  role: { type: guard, damage: 8, ignores: [zombie] }
                 archer:
                   faction: town
                   equipment: { hand: bow }
@@ -203,6 +205,17 @@ class FactionAndRoleTest {
         assertTrue(creeper.isAlive() && creeper.getHealth() == creeper.getMaxHealth(), "creepers explode, so it stays away from them");
         assertEquals(pig.getMaxHealth(), pig.getHealth());
         assertTrue(guard.isAlive());
+    }
+
+    @Test
+    void guardsCanIgnoreSomeMonsters() {
+        NpcEntity guard = place("calm_guard", SPOT);
+        Mob zombie = spawn("minecraft:zombie", SPOT.add(2, 0, 0), false);
+        Mob skeleton = spawn("minecraft:skeleton", SPOT.add(6, 0, 0), false);
+        waitUntil("the skeleton dies", 400, () -> !skeleton.isAlive());
+        game.ticks(40);
+        assertNull(guard.getTarget());
+        assertEquals(zombie.getMaxHealth(), zombie.getHealth());
     }
 
     @Test

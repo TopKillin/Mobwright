@@ -10,6 +10,7 @@ import com.example.mobwright.model.SkinFiles;
 import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.work.Buildings;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -58,6 +59,13 @@ public final class NpcEditing {
             MobwrightMod.LOGGER.info("{} changed the NPC {}", player.getGameProfile().getName(), id);
         }
         PacketDistributor.sendToPlayer(player, new EditorPayloads.SaveResult(id, problems));
+    }
+
+    /** The editor wants to show what a mob looks like. */
+    public static void sendLook(ServerPlayer player, String mob) {
+        EntityType<?> type = mayEdit(player) ? EntityType.byString(mob).orElse(null) : null;
+        if (type == null || !Disguise.isPossible(type)) return;
+        PacketDistributor.sendToPlayer(player, new EditorPayloads.Look(mob, Disguise.create(player.serverLevel(), type, player.position())));
     }
 
     /** Makes a file for a new NPC. Returns what went wrong, or an empty list. */

@@ -22,11 +22,14 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
@@ -36,7 +39,6 @@ import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.ai.util.LandRandomPos;
 import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -63,6 +65,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     private static final EntityDataAccessor<String> SKIN = SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> PLAYER_SKIN = SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> SLIM = SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<CompoundTag> DISGUISE = SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<Component> TITLE = SynchedEntityData.defineId(NpcEntity.class, EntityDataSerializers.COMPONENT);
 
     private String npcId = "";
@@ -96,6 +99,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         builder.define(SKIN, "");
         builder.define(PLAYER_SKIN, "");
         builder.define(SLIM, false);
+        builder.define(DISGUISE, new CompoundTag());
         builder.define(TITLE, Component.empty());
     }
 
@@ -109,6 +113,23 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         entityData.set(SKIN, skin);
         entityData.set(PLAYER_SKIN, playerSkin);
         entityData.set(SLIM, slim);
+    }
+
+    /** The mob it looks like, made by {@link Disguise}. Empty if it looks like a player. */
+    public CompoundTag disguise() { return entityData.get(DISGUISE); }
+
+    public void setDisguise(CompoundTag look) { entityData.set(DISGUISE, look); }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> changed) {
+        super.onSyncedDataUpdated(changed);
+        if (DISGUISE.equals(changed)) refreshDimensions();
+    }
+
+    /** As big as the mob it looks like, so you can click all of it. */
+    @Override
+    protected EntityDimensions getDefaultDimensions(Pose pose) {
+        return disguise().isEmpty() ? super.getDefaultDimensions(pose) : Disguise.sizeOf(disguise());
     }
 
     public Worker worker() { return worker; }
@@ -151,6 +172,9 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         entityData.set(TITLE, npc.title() == null ? Component.empty() : npc.title());
         setLook(npc.skin(), npc.playerSkin(), npc.slim());
         setData(ModAttachments.MODEL, npc.model());
+        // Only when it changes, or it would choose other clothes every time.
+        if (npc.looksLike() == null) setDisguise(new CompoundTag());
+        else if (!Disguise.isOf(disguise(), npc.looksLike())) setDisguise(Disguise.create((ServerLevel) level(), npc.looksLike(), position()));
         getAttribute(Attributes.SCALE).setBaseValue(npc.scale());
         if (getMaxHealth() != npc.health()) {
             getAttribute(Attributes.MAX_HEALTH).setBaseValue(npc.health());
@@ -188,6 +212,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         tag.putString("Npc", npcId);
         if (home != null) tag.putLong("Home", home.asLong());
         tag.putFloat("HomeYaw", homeYaw);
+        if (!disguise().isEmpty()) tag.put("LooksLike", disguise());
         if (!sold.isEmpty()) {
             CompoundTag counts = new CompoundTag();
             sold.forEach(counts::putInt);
@@ -208,6 +233,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         npcId = tag.getString("Npc");
         home = tag.contains("Home") ? BlockPos.of(tag.getLong("Home")) : null;
         homeYaw = tag.getFloat("HomeYaw");
+        setDisguise(tag.getCompound("LooksLike"));
         sold.clear();
         CompoundTag counts = tag.getCompound("Sold");
         for (String key : counts.getAllKeys()) sold.put(key, counts.getInt(key));
@@ -307,7 +333,8 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     boolean guardsAgainst(LivingEntity other) {
         if (!(role() instanceof Role.Guard guard)) return false;
         if (Factions.isHostile(this, other)) return true;
-        if (!guard.monsters() || !(other instanceof Enemy) || Factions.of(other) != null) return false;
+        if (!guard.monsters() || !Mobs.isMonster(other) || Factions.of(other) != null) return false;
+        if (other instanceof Mob mob && guard.ignores().stream().anyMatch(id -> Mobs.is(mob, id))) return false;
         // Hitting a creeper with a sword only gets the place it protects blown up.
         if (other instanceof Creeper && !JobGoals.hasBow(this)) return false;
         return !(other instanceof NeutralMob neutral) || neutral.isAngry();

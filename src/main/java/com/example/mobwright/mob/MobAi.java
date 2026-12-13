@@ -26,7 +26,6 @@ import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
@@ -127,18 +126,12 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
         TARGETS.put("top-threat", new Type("", (options, lookup, damage) -> Threat.TargetGoal::new));
         TARGETS.put("players", nearest((mob, other) -> other instanceof Player));
         TARGETS.put("faction-enemies", nearest(Factions::isHostile));
-        TARGETS.put("monsters", nearest((mob, other) -> other instanceof Enemy));
+        TARGETS.put("monsters", nearest((mob, other) -> Mobs.isMonster(other)));
         TARGETS.put("animals", nearest((mob, other) -> other instanceof Animal));
         TARGETS.put("villagers", nearest((mob, other) -> other instanceof AbstractVillager));
         TARGETS.put("masters-target", new Type("", (options, lookup, damage) -> mob -> new MastersTarget(mob, false)));
         TARGETS.put("mobs", new Type("ids", (options, lookup, damage) -> {
-            Set<String> ids = new HashSet<>();
-            for (ConfigNode each : options.items("ids")) {
-                String id = each.asText();
-                if (id == null) continue;
-                lookup.addMobReference(each, id);
-                ids.add(id);
-            }
+            Set<String> ids = lookup.mobIds(options, "ids");
             if (ids.isEmpty()) options.error("which mobs? Write it like - mobs: [zombie, goblin]");
             return mob -> new HostileTargetGoal(mob, other -> other instanceof Mob prey && ids.stream().anyMatch(id -> Mobs.is(prey, id)));
         }));

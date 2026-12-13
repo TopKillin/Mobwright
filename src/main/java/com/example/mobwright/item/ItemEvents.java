@@ -2,6 +2,7 @@ package com.example.mobwright.item;
 
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModComponents;
+import com.example.mobwright.mob.HealthLoss;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.skill.Skill;
 import com.example.mobwright.skill.SkillRunner;
@@ -52,7 +53,7 @@ final class ItemEvents {
     @SubscribeEvent
     static void onDamaged(LivingDamageEvent.Post event) {
         LivingEntity victim = event.getEntity();
-        if (victim.level().isClientSide || event.getNewDamage() <= 0) return;
+        if (victim.level().isClientSide || HealthLoss.from(event) <= 0) return;
         LivingEntity attacker = event.getSource().getEntity() instanceof LivingEntity living && living != victim ? living : null;
         // Damage from a skill doesn't count as a hit, or a sword that does extra damage would never stop.
         if (attacker != null && !SkillRunner.isActing(attacker)) fire(attacker, Trigger.ATTACK, victim);

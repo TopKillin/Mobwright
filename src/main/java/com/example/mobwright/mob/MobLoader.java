@@ -76,7 +76,8 @@ public final class MobLoader {
             if (mobs.containsKey(reference.id())) continue;
             ResourceLocation vanilla = ResourceLocation.tryParse(reference.id());
             if (vanilla != null && BuiltInRegistries.ENTITY_TYPE.containsKey(vanilla)) continue;
-            reference.node().warn("there is no mob called '" + reference.id() + "'." + Suggest.closest(reference.id(), mobs.keySet()));
+            reference.node().warn("there is no mob called '" + reference.id() + "'."
+                    + GameLookup.closest(reference.id(), BuiltInRegistries.ENTITY_TYPE.keySet(), mobs.keySet()));
         }
         warnAboutMissing(lookup.skillReferences(), skills.keySet(), "skill", " in config/mobwright/skills");
         warnAboutMissing(lookup.factionReferences(), factions.keySet(), "faction", "");

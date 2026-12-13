@@ -1,5 +1,7 @@
 package com.example.mobwright.mob;
 
+import com.example.mobwright.config.GameLookup;
+import net.minecraft.resources.ResourceLocation;
 import com.example.mobwright.config.Problems;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.server.MinecraftServer;
@@ -126,6 +128,15 @@ class MobLoaderTest {
         Files.delete(folder.resolve("mobs/goblin.yml"));
         assertEquals(Set.of("frost_king", "wolf_rider"), all.mobs().keySet());
         assertEquals(Set.of("town", "bandits"), all.factions().keySet());
+    }
+
+    @Test
+    void remembersTheModInFrontOfAnId() {
+        List<ResourceLocation> ids = List.of(ResourceLocation.parse("minecraft:pig"), ResourceLocation.parse("othermod:captain"));
+        assertEquals(" Did you mean 'othermod:captain'?", GameLookup.closest("captain", ids, Set.of()));
+        assertEquals(" Did you mean 'othermod:captain'?", GameLookup.closest("othermod:capten", ids, Set.of()));
+        assertEquals(" Did you mean 'goblin'?", GameLookup.closest("goblen", ids, Set.of("goblin")));
+        assertEquals("", GameLookup.closest("something_else", ids, Set.of()));
     }
 
     @Test

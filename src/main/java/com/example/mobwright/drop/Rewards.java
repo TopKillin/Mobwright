@@ -3,6 +3,7 @@ package com.example.mobwright.drop;
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.Suggest;
+import com.example.mobwright.mob.HealthLoss;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.skill.SkillContext;
 import com.example.mobwright.skill.Trigger;
@@ -100,9 +101,11 @@ public record Rewards(boolean eachPlayer, double minShare, boolean showDamage) {
 
     private static void remember(LivingDamageEvent.Post event) {
         if (!(event.getEntity() instanceof Mob mob) || mob.level().isClientSide || Mobs.dataOf(mob) == null) return;
-        if (!(event.getSource().getEntity() instanceof Player player) || event.getNewDamage() <= 0) return;
+        if (!(event.getSource().getEntity() instanceof Player player)) return;
+        float damage = HealthLoss.from(event);
+        if (damage <= 0) return;
         // One enormous hit shouldn't make everybody else's work look like nothing.
-        DAMAGE.computeIfAbsent(mob, key -> new HashMap<>()).merge(player.getUUID(), (double) Math.min(event.getNewDamage(), mob.getMaxHealth()), Double::sum);
+        DAMAGE.computeIfAbsent(mob, key -> new HashMap<>()).merge(player.getUUID(), (double) Math.min(damage, mob.getMaxHealth()), Double::sum);
     }
 
     @EventBusSubscriber(modid = MobwrightMod.MODID)

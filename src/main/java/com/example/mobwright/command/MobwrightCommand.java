@@ -1,11 +1,13 @@
 package com.example.mobwright.command;
 
 import com.example.mobwright.MobwrightMod;
+import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Problems;
 import com.example.mobwright.config.Suggest;
 import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.mob.MobLoader;
 import com.example.mobwright.mob.Mobs;
+import com.example.mobwright.npc.Disguise;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -16,11 +18,14 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -30,7 +35,9 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /** /mobwright spawn, list and reload. The rest is in {@link ItemCommand}, {@link SpawnerCommand},
  * {@link SpawningCommand}, {@link NpcCommand}, {@link TaskCommand} and {@link FactionCommand}. */
@@ -44,8 +51,11 @@ public final class MobwrightCommand {
         event.getDispatcher().register(Commands.literal("mobwright").then(FactionCommand.build()));
         LiteralArgumentBuilder<CommandSourceStack> admin = Commands.literal("mobwright")
                 .then(Commands.literal("spawn")
-                        .then(Commands.argument("mob", StringArgumentType.word())
-                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(Mobs.definitions().keySet(), builder))
+                        .then(Commands.argument("mob", ResourceLocationArgument.id())
+                                .suggests((context, builder) -> {
+                                    SharedSuggestionProvider.suggest(Mobs.definitions().keySet(), builder);
+                                    return SharedSuggestionProvider.suggestResource(Disguise.all().stream().map(EntityType::getKey), builder);
+                                })
                                 .executes(context -> spawn(context, 1, context.getSource().getPosition()))
                                 .then(Commands.argument("amount", IntegerArgumentType.integer(1, 100))
                                         .executes(context -> spawn(context, IntegerArgumentType.getInteger(context, "amount"),
@@ -59,7 +69,10 @@ public final class MobwrightCommand {
                 .then(NpcCommand.build())
                 .then(TaskCommand.build(event.getBuildContext()))
                 .then(TaskCommand.buildBuilding())
-                .then(Commands.literal("list").executes(MobwrightCommand::list))
+                .then(Commands.literal("list").executes(MobwrightCommand::list)
+                        .then(Commands.argument("mod", StringArgumentType.word())
+                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(mobsByMod().keySet(), builder))
+                                .executes(MobwrightCommand::listMod)))
                 .then(Commands.literal("reload").executes(MobwrightCommand::reload));
         for (CommandNode<CommandSourceStack> node : admin.getArguments()) {
             event.getDispatcher().register(Commands.literal("mobwright").then(adminOnly((LiteralCommandNode<CommandSourceStack>) node)));
@@ -74,37 +87,38 @@ public final class MobwrightCommand {
 
     private static int spawn(CommandContext<CommandSourceStack> context, int amount, Vec3 position) {
         CommandSourceStack source = context.getSource();
-        String id = StringArgumentType.getString(context, "mob");
+        ResourceLocation key = ResourceLocationArgument.getId(context, "mob");
+        // The game puts "minecraft:" in front of everything that has no mod in front of it.
+        String id = key.getNamespace().equals("minecraft") ? key.getPath() : key.toString();
         MobDefinition definition = Mobs.definitions().get(id);
-        if (definition == null) {
+        EntityType<?> base = Mobs.baseOf(id);
+        if (base == null) {
             source.sendFailure(Component.literal("There is no mob called '" + id + "'."
-                    + Suggest.closest(id, Mobs.definitions().keySet()) + " See /mobwright list"));
+                    + GameLookup.closest(id, BuiltInRegistries.ENTITY_TYPE.keySet(), Mobs.definitions().keySet()) + " See /mobwright list"));
             return 0;
         }
-        if (source.getLevel().getDifficulty() == Difficulty.PEACEFUL && definition.base().getCategory() == MobCategory.MONSTER) {
+        if (source.getLevel().getDifficulty() == Difficulty.PEACEFUL && base.getCategory() == MobCategory.MONSTER) {
             source.sendFailure(Component.literal("Monsters disappear right away on Peaceful. Try /difficulty easy first."));
             return 0;
         }
         int spawned = 0;
         for (int i = 0; i < amount; i++) {
-            if (Mobs.spawn(source.getLevel(), definition, position, source.getRotation().y + 180) != null) spawned++;
+            if (Mobs.spawnAny(source.getLevel(), id, position, source.getRotation().y + 180) != null) spawned++;
         }
         if (spawned == 0) {
             source.sendFailure(Component.literal("The game wouldn't let '" + id + "' spawn here."));
             return 0;
         }
         int total = spawned;
-        source.sendSuccess(() -> Component.literal("Spawned " + (total == 1 ? "" : total + " ")).append(nameOf(definition)), true);
+        source.sendSuccess(() -> Component.literal("Spawned " + (total == 1 ? "" : total + " "))
+                .append(definition == null ? base.getDescription() : nameOf(definition)), true);
         return spawned;
     }
 
     private static int list(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
-        if (Mobs.definitions().isEmpty()) {
-            source.sendSuccess(() -> Component.literal("No mobs loaded. Add some in config/mobwright/mobs"), false);
-            return 0;
-        }
-        MutableComponent message = Component.literal("Mobs (click to spawn):").withStyle(ChatFormatting.GRAY);
+        MutableComponent message = Component.literal(Mobs.definitions().isEmpty()
+                ? "No mobs loaded. Add some in config/mobwright/mobs" : "Mobs (click to spawn):").withStyle(ChatFormatting.GRAY);
         new TreeMap<>(Mobs.definitions()).forEach((id, definition) -> {
             String command = "/mobwright spawn " + id;
             message.append(Component.literal("\n " + id).withStyle(style -> style
@@ -114,8 +128,35 @@ public final class MobwrightCommand {
                     .append(Component.literal("  " + EntityType.getKey(definition.base()).getPath() + ", " + definition.file())
                             .withStyle(ChatFormatting.DARK_GRAY));
         });
+        message.append("\nOther mobs you can use (click to see them):");
+        mobsByMod().forEach((mod, mobs) -> message
+                .append(Component.literal("\n " + mod).withStyle(style -> style
+                        .withColor(ChatFormatting.WHITE)
+                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/mobwright list " + mod))))
+                .append(Component.literal("  " + count(mobs.size(), "mob")).withStyle(ChatFormatting.DARK_GRAY)));
         source.sendSuccess(() -> message, false);
         return Mobs.definitions().size();
+    }
+
+    /** The ids of all mobs in the game, by the mod they come from. */
+    private static Map<String, List<String>> mobsByMod() {
+        return Disguise.all().stream().map(EntityType::getKey).collect(Collectors.groupingBy(ResourceLocation::getNamespace, TreeMap::new,
+                Collectors.mapping(ResourceLocation::toString, Collectors.toList())));
+    }
+
+    private static int listMod(CommandContext<CommandSourceStack> context) {
+        String mod = StringArgumentType.getString(context, "mod");
+        List<String> mobs = mobsByMod().getOrDefault(mod, List.of());
+        if (mobs.isEmpty()) {
+            context.getSource().sendFailure(Component.literal("There are no mobs from '" + mod + "'." + Suggest.closest(mod, mobsByMod().keySet())));
+            return 0;
+        }
+        MutableComponent message = Component.literal("Mobs from " + mod + " (click to spawn):").withStyle(ChatFormatting.GRAY);
+        mobs.stream().sorted().forEach(id -> message.append(Component.literal("\n " + id).withStyle(style -> style
+                .withColor(ChatFormatting.WHITE)
+                .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/mobwright spawn " + id)))));
+        context.getSource().sendSuccess(() -> message, false);
+        return mobs.size();
     }
 
     private static String count(int amount, String what) { return amount + " " + what + (amount == 1 ? "" : "s"); }

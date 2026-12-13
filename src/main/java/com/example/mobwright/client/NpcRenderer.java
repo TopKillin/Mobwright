@@ -48,6 +48,10 @@ final class NpcRenderer extends MobRenderer<NpcEntity, PlayerModel<NpcEntity>> {
 
     @Override
     public void render(NpcEntity npc, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
+        if (StandIns.render(npc, yaw, partialTick, pose, buffers, light)) {
+            if (shouldShowName(npc)) renderNameTag(npc, npc.getDisplayName(), pose, buffers, light, partialTick);
+            return;
+        }
         PlayerSkin borrowed = playerSkin(npc);
         model = (borrowed == null ? npc.isSlim() : borrowed.model() == PlayerSkin.Model.SLIM) ? slim : wide;
         model.rightArmPose = npc.getMainHandItem().isEmpty() ? HumanoidModel.ArmPose.EMPTY : HumanoidModel.ArmPose.ITEM;

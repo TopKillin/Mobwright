@@ -4,6 +4,7 @@ import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.Suggest;
 import com.example.mobwright.faction.Factions;
 import com.example.mobwright.mob.Minions;
+import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.mob.Threat;
 import com.example.mobwright.npc.NpcEntity;
 import net.minecraft.core.BlockPos;
@@ -14,7 +15,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.OwnableEntity;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.ClipContext;
@@ -136,7 +136,7 @@ public interface Targeter {
         if (user instanceof Mob mob) return Factions.isHostile(mob, other);
         // For a player: monsters, and mobs of a faction that doesn't like them.
         if (!(other instanceof Mob mob)) return false;
-        return Factions.of(mob) != null ? Factions.isHostile(mob, user) : mob instanceof Enemy;
+        return Factions.of(mob) != null ? Factions.isHostile(mob, user) : Mobs.isMonster(mob);
     }
 
     static Targeter playersWithin(double blocks) { return Types.WITH_RANGE.get("players-within").apply(blocks); }

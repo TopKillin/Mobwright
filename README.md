@@ -27,8 +27,9 @@ You need cheats on (or to be an admin on a server), except for `/mobwright reput
 
 | Command | What it does |
 |---|---|
-| `/mobwright spawn <mob> [amount] [x y z]` | Spawns a mob where you stand, or at a position |
-| `/mobwright list` | Shows all mobs. Click one to fill in the spawn command |
+| `/mobwright spawn <mob> [amount] [x y z]` | Spawns a mob where you stand, or at a position. Normal mobs and those from other mods work too |
+| `/mobwright list` | Shows all your mobs. Click one to fill in the spawn command |
+| `/mobwright list <mod>` | Shows all mobs from another mod, or from Minecraft itself: `/mobwright list minecraft` |
 | `/mobwright reload` | Reads the files again and shows any mistakes, with line numbers |
 | `/mobwright item give <player> <item> [amount]` | Gives one of your items. `@s` is yourself |
 | `/mobwright item list` | Shows all items. Click one to fill in the give command |
@@ -104,6 +105,12 @@ goblin:                      # the id: small letters, numbers, _ and -
   drops:
     - { item: emerald, amount: 1-2, chance: 50% }
 ```
+
+### Mobs from other mods
+
+Everywhere you can write the name of a normal mob, you can also use one from another mod: as `base`, as what an NPC
+`looks-like`, in spawners, and so on. Put the name of the mod in front of it, like `base: othermod:pirate`. To find
+those names, type `/mobwright list` in the game and click the mod.
 
 ### Mob options
 
@@ -350,7 +357,7 @@ wolf_rider:
 | `stroll`, `look-at-players`, `look-around` | | What mobs do when they're bored |
 
 Targets: `attackers`, `top-threat`, `players`, `faction-enemies`, `monsters`, `animals`, `villagers`, `masters-target`
-and `mobs: [zombie, goblin]`.
+and `mobs: [zombie, goblin]`. `monsters` are also the ones from other mods.
 
 **Threat:** with `threat: true` the mob attacks whoever did the most damage to it, instead of whoever came first.
 The action `threat: 100` makes someone more of a threat, and a negative number less.
@@ -588,7 +595,7 @@ Creative and **Shift + right-click** it. Point at any box to see what it's for.
 
 | Tab | What's there |
 |---|---|
-| **Look** | Name, a second line under it, skin, Blockbench model, size |
+| **Look** | Name, a second line under it, skin, Blockbench model, looking like another mob, size |
 | **Gear** | What it holds and wears |
 | **Behaviour** | Looking at players, walking around, whether it can be hurt |
 | **Role** | Its faction and its job: trader, guard, follower or worker |
@@ -599,6 +606,10 @@ editor says what, and nothing is saved.
 
 **Skins:** put a 64x64 PNG in `config/mobwright/skins/`, then press **Find new files** in the editor. Or fill in the name
 of a Minecraft player to use their skin.
+
+**Looking like another mob:** the button next to *Looks like* shows every mob in the game, also those from other mods.
+Search for one, click it, and press **Choose**. The NPC gets its look, but not its sounds or abilities. Everything
+else (dialog, job, faction) works as always. Mobs with random clothes get other ones for every NPC you place. It holds what that mob normally holds, unless you give it something else under **Gear**.
 
 **Dialogs** are pages. A talk begins at the page called `start`. Every answer goes to another page or ends the talk, and
 can run a command. Without answers there's just a *Goodbye* button. Players can press 1, 2, 3... to answer.
@@ -633,6 +644,7 @@ guard:
 | `skin` | A file in the skins folder, without `.png` |
 | `player-skin` | Or the name of a player |
 | `slim` | `true` for skins with narrow arms (the Alex model) |
+| `looks-like` | Any mob, like `iron_golem` or `othermod:pirate`. It goes before the skin, but a `model` goes before this |
 | `model`, `scale`, `equipment` | The same as for mobs |
 | `look-at-players` | Turns its head to you (`true`) |
 | `wander` | How many blocks it walks around its place (0, it stands still) |
@@ -672,7 +684,8 @@ its text with `answer: Show me your bread`. The stock is shared by all players.
 **A guard** protects the place where it stands: `role: guard`, or
 `role: { type: guard, damage: 4, range: 16, monsters: true }`. It attacks enemies of its faction, and ordinary monsters
 unless you write `monsters: false`. Afterwards it walks back. Give it a sword or a bow under `equipment`. Guards leave
-creepers alone, except when they have a bow.
+creepers alone, except when they have a bow. Monsters from other mods count too. Some of those may be on your side, and
+then you can write `ignores: [othermod:soldier, zombie]`.
 
 **A follower** can be hired: `role: { type: follower, price: 5 emerald, time: 10, fights: true, damage: 3 }`. It comes
 with the player for `time` minutes (0 is forever), fights with them, and then goes home. Click it to let it wait or to

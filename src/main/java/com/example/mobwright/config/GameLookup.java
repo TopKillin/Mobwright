@@ -20,6 +20,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.dimension.LevelStem;
 
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +64,18 @@ public final class GameLookup {
     public List<Reference> dropReferences() { return dropReferences; }
 
     public void addMobReference(ConfigNode node, String id) { mobReferences.add(new Reference(node, id)); }
+
+    /** Reads the custom or normal ids of one or more mobs. */
+    public Set<String> mobIds(ConfigNode options, String key) {
+        Set<String> ids = new HashSet<>();
+        for (ConfigNode each : options.items(key)) {
+            String id = each.asText();
+            if (id == null) continue;
+            addMobReference(each, id);
+            ids.add(id);
+        }
+        return Set.copyOf(ids);
+    }
     public void addSkillReference(ConfigNode node, String id) { skillReferences.add(new Reference(node, id)); }
 
     public void addFactionReference(ConfigNode node, String id) { factionReferences.add(new Reference(node, id)); }
@@ -91,7 +106,7 @@ public final class GameLookup {
             Optional<Holder.Reference<T>> found = registry.getHolder(ResourceKey.create(registry.key(), id));
             if (found.isPresent()) return found.get();
         }
-        node.error("there is no " + kind + " called '" + text + "'." + Suggest.closest(text, names(registry, text)));
+        node.error("there is no " + kind + " called '" + text + "'." + closest(text, registry.keySet(), Set.of()));
         return null;
     }
 
@@ -103,7 +118,7 @@ public final class GameLookup {
         Optional<Holder.Reference<T>> found = id == null ? Optional.empty() : all.get(ResourceKey.create(registry, id));
         if (found.isPresent()) return found.get();
         node.error("there is no " + kind + " called '" + text + "'."
-                + Suggest.closest(text, names(all.listElementIds().map(ResourceKey::location), text)));
+                + closest(text, all.listElementIds().map(ResourceKey::location).toList(), Set.of()));
         return null;
     }
 
@@ -157,9 +172,24 @@ public final class GameLookup {
         return world == null ? null : world.unwrapKey().orElseThrow().location().toString();
     }
 
-    /** Everything in a registry, written the way the user wrote theirs (with or without "minecraft:"). */
-    private static List<String> names(Registry<?> registry, String typed) { return names(registry.keySet().stream(), typed); }
+    /**
+     * " Did you mean 'x'?" for a name that doesn't exist. If it's something from another mod, the name of that mod was
+     * probably forgotten: "arlong" instead of "thatmod:arlong".
+     *
+     * @param ours names from the user's own files that are fine too
+     */
+    public static String closest(String typed, Collection<ResourceLocation> ids, Collection<String> ours) {
+        if (!typed.contains(":")) {
+            for (ResourceLocation id : ids) {
+                if (id.getPath().equals(typed)) return " Did you mean '" + id + "'?";
+            }
+        }
+        List<String> known = new ArrayList<>(names(ids.stream(), typed));
+        known.addAll(ours);
+        return Suggest.closest(typed, known);
+    }
 
+    /** These ids, written the way the user wrote theirs (with or without "minecraft:"). */
     private static List<String> names(Stream<ResourceLocation> ids, String typed) {
         return ids
                 .map(key -> key.getNamespace().equals("minecraft") && !typed.contains(":") ? key.getPath() : key.toString())
@@ -208,9 +238,7 @@ public final class GameLookup {
         String plainId = text.split("\\[", 2)[0];
         ResourceLocation id = ResourceLocation.tryParse(plainId);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
-            List<String> known = new ArrayList<>(names(BuiltInRegistries.ITEM, plainId));
-            known.addAll(customItems.keySet());
-            node.error("there is no item called '" + plainId + "'." + Suggest.closest(plainId, known));
+            node.error("there is no item called '" + plainId + "'." + closest(plainId, BuiltInRegistries.ITEM.keySet(), customItems.keySet()));
             return null;
         }
         try {
@@ -236,7 +264,7 @@ public final class GameLookup {
         ResourceLocation id = ResourceLocation.tryParse(name);
         if (id == null || !BuiltInRegistries.PARTICLE_TYPE.containsKey(id)) {
             node.error("there is no particle called '" + name + "'."
-                    + Suggest.closest(name, names(BuiltInRegistries.PARTICLE_TYPE, name)));
+                    + closest(name, BuiltInRegistries.PARTICLE_TYPE.keySet(), Set.of()));
             return null;
         }
         try {

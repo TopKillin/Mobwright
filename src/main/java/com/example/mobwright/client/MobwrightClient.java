@@ -44,7 +44,10 @@ public final class MobwrightClient {
         modEventBus.addListener(this::onRenderersReady);
         NeoForge.EVENT_BUS.addListener(this::onRender);
         modEventBus.addListener(MobwrightClient::addRenderers);
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientFiles.leave());
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+            ClientFiles.leave();
+            LookPreviews.clear();
+        });
         MobwrightMod.clientHandler = this::receive;
         ClientFiles.start(this::forgetModels);
     }
@@ -69,6 +72,7 @@ public final class MobwrightClient {
             case EditorPayloads.Open open -> {
                 if (minecraft.level != null) minecraft.setScreen(new NpcEditorScreen(open, minecraft.level));
             }
+            case EditorPayloads.Look look -> LookPreviews.receive(look);
             case EditorPayloads.SaveResult result -> {
                 if (minecraft.screen instanceof NpcEditorScreen screen) screen.onResult(result);
             }

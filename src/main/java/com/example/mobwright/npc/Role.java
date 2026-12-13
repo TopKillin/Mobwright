@@ -7,6 +7,7 @@ import com.example.mobwright.faction.Faction;
 import com.example.mobwright.work.Job;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.Set;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,8 +35,9 @@ public sealed interface Role {
     /**
      * @param range    how far from its place it protects
      * @param monsters also fights ordinary monsters, not just enemies of its faction
+     * @param ignores  monsters it leaves alone, by custom or normal id
      */
-    record Guard(double damage, int range, boolean monsters) implements Role {}
+    record Guard(double damage, int range, boolean monsters, Set<String> ignores) implements Role {}
 
     /**
      * @param price  null if it comes along for free
@@ -73,7 +75,8 @@ public sealed interface Role {
                 yield new Trader(List.copyOf(trades), minutes(options, "restock", 20), options.chance("friend-discount", 0),
                         options.text("answer", "What do you sell?"));
             }
-            case "guard" -> new Guard(options.number("damage", 3, 0, 1000), options.integer("range", 16, 2, 48), options.bool("monsters", true));
+            case "guard" -> new Guard(options.number("damage", 3, 0, 1000), options.integer("range", 16, 2, 48),
+                    options.bool("monsters", true), lookup.mobIds(options, "ignores"));
             case "follower" -> new Follower(options.has("price") ? lookup.amountOfItem(options.get("price")) : null,
                     minutes(options, "time", 20), options.bool("fights", true), options.number("damage", 3, 0, 1000),
                     options.text("answer", "Come with me"));

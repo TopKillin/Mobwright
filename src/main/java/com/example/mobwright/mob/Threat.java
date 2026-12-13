@@ -66,9 +66,10 @@ public final class Threat {
 
     @SubscribeEvent
     static void onDamaged(LivingDamageEvent.Post event) {
-        if (event.getEntity() instanceof Mob mob && !mob.level().isClientSide && event.getNewDamage() > 0 && Mobs.dataOf(mob) != null
+        if (event.getEntity() instanceof Mob mob && !mob.level().isClientSide && Mobs.dataOf(mob) != null
                 && event.getSource().getEntity() instanceof LivingEntity attacker) {
-            add(mob, attacker, event.getNewDamage());
+            float damage = HealthLoss.from(event);
+            if (damage > 0) add(mob, attacker, damage);
         }
     }
 

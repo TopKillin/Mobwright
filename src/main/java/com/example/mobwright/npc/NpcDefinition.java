@@ -6,7 +6,10 @@ import com.example.mobwright.config.TextColors;
 import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.model.ModelLook;
 import com.example.mobwright.model.SkinFiles;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
@@ -21,6 +24,7 @@ import java.util.Map;
  * @param playerSkin    the name of a player whose skin it wears, or empty
  * @param slim          true for the narrow arms of the "Alex" model
  * @param model         a Blockbench model instead of a skin
+ * @param looksLike     another mob it looks like, or null
  * @param lookAtPlayers turns its head to whoever is near
  * @param wander        how many blocks it strolls away from its place. 0 stands still
  * @param canBeHurt     false: only commands can remove it
@@ -28,7 +32,7 @@ import java.util.Map;
  * @param role          its job, or null
  */
 public record NpcDefinition(String id, String file, Component name, @Nullable Component title,
-                            String skin, String playerSkin, boolean slim, ModelLook model, double scale,
+                            String skin, String playerSkin, boolean slim, ModelLook model, @Nullable EntityType<?> looksLike, double scale,
                             Map<EquipmentSlot, ItemStack> equipment, boolean lookAtPlayers, int wander,
                             boolean canBeHurt, double health, @Nullable Dialog dialog,
                             @Nullable String faction, @Nullable Role role) {
@@ -53,12 +57,21 @@ public record NpcDefinition(String id, String file, Component name, @Nullable Co
 
         Map<EquipmentSlot, ItemStack> equipment = MobDefinition.readEquipment(node, lookup);
         NpcDefinition npc = new NpcDefinition(id, node.file(), TextColors.parse(node.text("name", id)),
-                title == null ? null : TextColors.parse(title), skin, playerSkin, node.bool("slim", false), model,
+                title == null ? null : TextColors.parse(title), skin, playerSkin, node.bool("slim", false), model, readLooksLike(node.get("looks-like"), lookup),
                 node.number("scale", 1, 0.1, 10), equipment == null ? Map.of() : equipment,
                 node.bool("look-at-players", true), node.integer("wander", 0, 0, 64),
                 node.bool("can-be-hurt", false), node.number("health", 20, 1, 1024),
                 Dialog.parse(node.get("dialog"), lookup), lookup.faction(node), Role.parse(node.get("role"), lookup));
         node.finish();
         return npc;
+    }
+
+    @Nullable
+    private static EntityType<?> readLooksLike(@Nullable ConfigNode node, GameLookup lookup) {
+        Holder<EntityType<?>> found = node == null || node.asText() == null ? null : lookup.find(node, BuiltInRegistries.ENTITY_TYPE, "mob");
+        if (found == null) return null;
+        if (Disguise.isPossible(found.value())) return found.value();
+        node.error("an NPC can't look like '" + node.asText() + "', because that isn't a mob");
+        return null;
     }
 }

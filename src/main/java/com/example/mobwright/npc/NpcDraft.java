@@ -51,7 +51,7 @@ public final class NpcDraft {
         }
     }
 
-    private static final List<String> ORDER = List.of("name", "title", "skin", "player-skin", "slim", "model", "scale", "equipment",
+    private static final List<String> ORDER = List.of("name", "title", "skin", "player-skin", "slim", "model", "looks-like", "scale", "equipment",
             "look-at-players", "wander", "can-be-hurt", "health", "faction", "role");
 
     private final String id;

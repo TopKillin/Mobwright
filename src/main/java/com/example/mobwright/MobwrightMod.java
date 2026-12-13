@@ -70,7 +70,7 @@ public class MobwrightMod {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("5");
+        PayloadRegistrar registrar = event.registrar("6");
         registrar.playToClient(PlayAnimationPayload.TYPE, PlayAnimationPayload.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Show.TYPE, DialogPayloads.Show.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Close.TYPE, DialogPayloads.Close.CODEC, MobwrightMod::toClient);
@@ -82,6 +82,9 @@ public class MobwrightMod {
                 SharedFiles.request((ServerPlayer) context.player(), request));
         registrar.playToServer(DialogPayloads.Answer.TYPE, DialogPayloads.Answer.CODEC, (answer, context) ->
                 Conversations.answer((ServerPlayer) context.player(), answer.number(), answer.answer()));
+        registrar.playToClient(EditorPayloads.Look.TYPE, EditorPayloads.Look.CODEC, MobwrightMod::toClient);
+        registrar.playToServer(EditorPayloads.AskLook.TYPE, EditorPayloads.AskLook.CODEC, (ask, context) ->
+                NpcEditing.sendLook((ServerPlayer) context.player(), ask.mob()));
         registrar.playToServer(EditorPayloads.Save.TYPE, EditorPayloads.Save.CODEC, (save, context) ->
                 NpcEditing.save((ServerPlayer) context.player(), save.id(), save.yaml()));
     }

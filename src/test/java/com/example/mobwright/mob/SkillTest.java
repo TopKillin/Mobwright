@@ -15,6 +15,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.testframework.junit.EphemeralTestServerProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -309,6 +312,50 @@ class SkillTest {
             strong.discard();
         });
         waitUntil("calms down", 80, () -> boss.hasEffect(MobEffects.GLOWING));
+    }
+
+    /** Like Mine Mine no Mi: takes the health away itself, and then says that the hit did 0 damage. */
+    private static void otherModDoesTheDamage(LivingDamageEvent.Pre event) {
+        event.getEntity().setHealth(event.getEntity().getHealth() - event.getNewDamage());
+        event.setNewDamage(0);
+    }
+
+    @Test
+    void noticesHitsThatAnotherModWorksOut() throws Exception {
+        load("""
+                fighter:
+                  base: zombie
+                  health: 100
+                  skills:
+                    - { when: hurt, target: attacker, do: [ effect: glowing ] }
+                    - { when: attack, target: target, do: [ effect: luck ] }
+                """);
+        Mob fighter = spawn("fighter");
+        Mob golem = spawn("minecraft:iron_golem", SPOT.add(3, 0, 0), false);
+        Consumer<LivingDamageEvent.Pre> otherMod = SkillTest::otherModDoesTheDamage;
+        Consumer<LivingDamageEvent.Pre> noDamage = event -> event.setNewDamage(0);
+        NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Pre.class, noDamage);
+        try {
+            hit(fighter, golem, 10);
+            hit(golem, fighter, 10);
+            game.ticks(3);
+            assertFalse(golem.hasEffect(MobEffects.GLOWING) || golem.hasEffect(MobEffects.LUCK), "a hit that really does nothing doesn't count");
+            assertNull(Threat.top(fighter));
+        } finally {
+            NeoForge.EVENT_BUS.unregister(noDamage);
+        }
+        NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Pre.class, otherMod);
+        try {
+            hit(fighter, golem, 10);
+            assertTrue(fighter.getHealth() < 100);
+            assertSame(golem, Threat.top(fighter));
+            hit(golem, fighter, 10);
+            game.ticks(3);
+            assertTrue(golem.hasEffect(MobEffects.GLOWING), "when: hurt");
+            assertTrue(golem.hasEffect(MobEffects.LUCK), "when: attack");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(otherMod);
+        }
     }
 
     @Test

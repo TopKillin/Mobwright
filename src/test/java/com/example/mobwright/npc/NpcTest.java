@@ -106,6 +106,62 @@ class NpcTest {
     }
 
     @Test
+    void canLookLikeAnyMob() throws Exception {
+        assertEquals(List.of(), game.loadNpcs("""
+                smith:
+                  looks-like: iron_golem
+                shepherd:
+                  looks-like: minecraft:sheep
+                  scale: 2
+                """).problems());
+        NpcEntity smith = place("smith");
+        assertEquals("minecraft:iron_golem", smith.disguise().getString("id"));
+        assertEquals(EntityType.IRON_GOLEM.getHeight(), smith.getBbHeight(), 0.01);
+        assertEquals(EntityType.IRON_GOLEM.getWidth(), smith.getBbWidth(), 0.01);
+        NpcEntity shepherd = place("shepherd");
+        assertEquals(EntityType.SHEEP.getHeight() * 2, shepherd.getBbHeight(), 0.01);
+        assertTrue(shepherd.disguise().contains("Color"), "what makes this sheep different from others: " + shepherd.disguise());
+
+        // It keeps the same look when the world is loaded again, or when its file is read again.
+        CompoundTag look = shepherd.disguise().copy();
+        look.putByte("Color", (byte) 11);
+        NpcEntity loaded = game.call(level -> {
+            shepherd.setDisguise(look);
+            CompoundTag saved = new CompoundTag();
+            assertTrue(shepherd.save(saved));
+            shepherd.discard();
+            NpcEntity again = (NpcEntity) EntityType.loadEntityRecursive(saved, level, entity -> entity);
+            level.addFreshEntity(again);
+            return again;
+        });
+        game.loadNpcs("smith: { looks-like: iron_golem }\nshepherd: { looks-like: sheep, scale: 2 }");
+        game.ticks(3);
+        assertEquals(look, loaded.disguise());
+        assertEquals(EntityType.SHEEP.getHeight() * 2, loaded.getBbHeight(), 0.01);
+
+        game.loadNpcs("smith: { name: Smith }\nshepherd: { looks-like: pig }");
+        game.ticks(3);
+        assertTrue(smith.disguise().isEmpty());
+        assertEquals(1.8, smith.getBbHeight(), 0.01);
+        assertEquals("minecraft:pig", loaded.disguise().getString("id"));
+        assertTrue(game.loadNpcs("smith: { looks-like: arrow }").problems().toString().contains("isn't a mob"));
+        assertTrue(game.loadNpcs("smith: { looks-like: iron_golm }").problems().toString().contains("Did you mean 'iron_golem'?"));
+    }
+
+    @Test
+    void everyMobCanBeALook() {
+        game.run(level -> {
+            for (EntityType<?> type : Disguise.all()) {
+                assertTrue(Disguise.isOf(Disguise.create(level, type, SPOT), type), () -> EntityType.getKey(type).toString());
+            }
+            assertFalse(Disguise.all().contains(EntityType.PLAYER));
+            assertFalse(Disguise.all().contains(EntityType.ARROW));
+        });
+        game.ticks(2);
+        game.run(level -> level.getAllEntities().forEach(entity -> fail("this shouldn't be in the world: " + entity)));
+    }
+
+    @Test
     void talkingWalksThroughThePages() {
         NpcEntity npc = place("tom");
         ServerPlayer player = game.addPlayer(SPOT.add(2, 0, 0));
