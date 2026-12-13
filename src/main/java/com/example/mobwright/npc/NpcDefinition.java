@@ -4,6 +4,7 @@ import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.TextColors;
 import com.example.mobwright.mob.MobDefinition;
+import com.example.mobwright.model.ModelLook;
 import com.example.mobwright.model.SkinFiles;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -27,7 +28,7 @@ import java.util.Map;
  * @param role          its job, or null
  */
 public record NpcDefinition(String id, String file, Component name, @Nullable Component title,
-                            String skin, String playerSkin, boolean slim, @Nullable String model, double scale,
+                            String skin, String playerSkin, boolean slim, ModelLook model, double scale,
                             Map<EquipmentSlot, ItemStack> equipment, boolean lookAtPlayers, int wander,
                             boolean canBeHurt, double health, @Nullable Dialog dialog,
                             @Nullable String faction, @Nullable Role role) {
@@ -42,8 +43,7 @@ public record NpcDefinition(String id, String file, Component name, @Nullable Co
         String title = node.text("title", null);
         String skin = node.text("skin", "");
         String playerSkin = node.text("player-skin", "");
-        String model = node.text("model", null);
-        if (model != null) MobDefinition.checkModelName(node.get("model"), model);
+        ModelLook model = ModelLook.parse(node, lookup);
         if (!skin.isEmpty() && !skins.has(skin)) {
             node.get("skin").warn("there is no " + skin + ".png in config/mobwright/skins, so it gets a normal skin");
         } else if (!skin.isEmpty() && !skins.isSquare(skin)) {

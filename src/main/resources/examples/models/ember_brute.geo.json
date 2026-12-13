@@ -219,6 +219,24 @@
        "mirror": true
       }
      ]
+    },
+    {
+     "name": "right_hand",
+     "parent": "right_arm",
+     "pivot": [
+      -9,
+      10.5,
+      0
+     ]
+    },
+    {
+     "name": "left_hand",
+     "parent": "left_arm",
+     "pivot": [
+      9,
+      10.5,
+      0
+     ]
     }
    ]
   }

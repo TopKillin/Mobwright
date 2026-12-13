@@ -1,7 +1,9 @@
 package com.example.mobwright;
 
+import com.example.mobwright.model.SharedFiles;
 import com.example.mobwright.network.DialogPayloads;
 import com.example.mobwright.network.EditorPayloads;
+import com.example.mobwright.network.FilePayloads;
 import com.example.mobwright.network.PlayAnimationPayload;
 import com.example.mobwright.npc.Conversations;
 import com.example.mobwright.npc.NpcEditing;
@@ -37,7 +39,7 @@ import java.util.function.Consumer;
  *  - spawner/  kinds of spawners, where they stand in the world, and making them work
  *  - spawning/ mobs that appear in the world by themselves
  *  - link/     working together with the MagicSpells mod
- *  - model/    finding Blockbench files and skins
+ *  - model/    finding Blockbench files and skins, how mobs use them, and sending them to players
  *  - client/   showing models and skins, the dialog screen and the NPC editor (only used on the player's side)
  *  - command/  /mobwright
  */
@@ -68,12 +70,16 @@ public class MobwrightMod {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("4");
+        PayloadRegistrar registrar = event.registrar("5");
         registrar.playToClient(PlayAnimationPayload.TYPE, PlayAnimationPayload.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Show.TYPE, DialogPayloads.Show.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Close.TYPE, DialogPayloads.Close.CODEC, MobwrightMod::toClient);
         registrar.playToClient(EditorPayloads.Open.TYPE, EditorPayloads.Open.CODEC, MobwrightMod::toClient);
         registrar.playToClient(EditorPayloads.SaveResult.TYPE, EditorPayloads.SaveResult.CODEC, MobwrightMod::toClient);
+        registrar.playToClient(FilePayloads.Files.TYPE, FilePayloads.Files.CODEC, MobwrightMod::toClient);
+        registrar.playToClient(FilePayloads.Part.TYPE, FilePayloads.Part.CODEC, MobwrightMod::toClient);
+        registrar.playToServer(FilePayloads.Request.TYPE, FilePayloads.Request.CODEC, (request, context) ->
+                SharedFiles.request((ServerPlayer) context.player(), request));
         registrar.playToServer(DialogPayloads.Answer.TYPE, DialogPayloads.Answer.CODEC, (answer, context) ->
                 Conversations.answer((ServerPlayer) context.player(), answer.number(), answer.answer()));
         registrar.playToServer(EditorPayloads.Save.TYPE, EditorPayloads.Save.CODEC, (save, context) ->

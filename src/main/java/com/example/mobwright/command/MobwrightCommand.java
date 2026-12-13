@@ -128,7 +128,7 @@ public final class MobwrightCommand {
                 + count(result.skills().size(), "shared skill") + ", " + count(result.drops().size(), "drop table") + ", "
                 + count(result.spawnRules().size(), "spawn rule") + ", "
                 + count(result.spawners().size(), "spawner") + ", " + count(result.npcs().size(), "NPC") + " and "
-                + count(result.factions().size(), "faction") + ". Changed a model or skin? Press F3+T too.").withStyle(ChatFormatting.GREEN), true);
+                + count(result.factions().size(), "faction") + ".").withStyle(ChatFormatting.GREEN), true);
         List<Problems.Problem> problems = result.problems();
         for (Problems.Problem problem : problems.subList(0, Math.min(MAX_PROBLEMS_SHOWN, problems.size()))) {
             source.sendSystemMessage(Component.literal(problem.toString())

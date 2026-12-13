@@ -10,6 +10,12 @@ ember_brute:
   base: zombie                # which normal mob it behaves like
   name: "&6Ember Brute"       # & codes are colours: &6 gold, &c red, &l bold...
   model: ember_brute          # models/ember_brute.geo.json, .png and .animation.json
+  animations:                 # which of the model's animations to use for what
+    attack: [attack, swipe]   # one of these
+    spawn: rise
+  attach:                     # things on its body. In front are the names of bones
+    right_hand: { item: ember_blade, scale: 1.4 }
+    head: { particle: small_flame, move: [0, 9, 0] }
   health: 80
   damage: 9
   armor: 6

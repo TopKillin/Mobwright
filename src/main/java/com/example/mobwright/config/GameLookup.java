@@ -1,5 +1,6 @@
 package com.example.mobwright.config;
 
+import com.example.mobwright.model.ModelFiles;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.arguments.ParticleArgument;
@@ -39,16 +40,20 @@ public final class GameLookup {
     private final List<Reference> dropReferences = new ArrayList<>();
     private final Map<String, ItemStack> customItems;
     private final List<String> buildings;
+    private final ModelFiles models;
 
     /**
      * @param customItems the items from config/mobwright/items. They can be used everywhere a normal item can
      * @param buildings   the names of the files in config/mobwright/buildings
      */
-    public GameLookup(HolderLookup.Provider registries, Map<String, ItemStack> customItems, List<String> buildings) {
+    public GameLookup(HolderLookup.Provider registries, Map<String, ItemStack> customItems, List<String> buildings, ModelFiles models) {
         this.registries = registries;
         this.customItems = customItems;
         this.buildings = buildings;
+        this.models = models;
     }
+
+    public ModelFiles models() { return models; }
 
     public List<Reference> mobReferences() { return mobReferences; }
     public List<Reference> skillReferences() { return skillReferences; }

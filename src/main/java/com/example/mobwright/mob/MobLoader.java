@@ -1,6 +1,5 @@
 package com.example.mobwright.mob;
 
-import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Problems;
 import com.example.mobwright.config.Suggest;
@@ -33,9 +32,9 @@ public final class MobLoader {
     public record Result(Map<String, MobDefinition> mobs, Map<String, SpawnerDefinition> spawners,
                          Map<String, NpcDefinition> npcs, Map<String, Faction> factions, Map<String, Skill.Shared> skills,
                          Map<String, ItemDefinition> items, Map<String, DropTable> drops, Map<String, SpawnRule> spawnRules,
-                         List<Problems.Problem> problems, List<String> keptOld) {
+                         ModelFiles models, List<Problems.Problem> problems, List<String> keptOld) {
         public static final Result EMPTY = new Result(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
-                Map.of(), Map.of(), Map.of(), List.of(), List.of());
+                Map.of(), Map.of(), Map.of(), ModelFiles.NONE, List.of(), List.of());
     }
 
     /** @param previous what's in use now */
@@ -47,10 +46,10 @@ public final class MobLoader {
         // Items first, since everything else can use them. Their skills can use other items as well, so we read them twice.
         // The first time is only to know which ones there are. What's wrong with them is reported the second time.
         Map<String, ItemStack> stacks = new HashMap<>();
-        GameLookup firstLook = new GameLookup(registries, Map.of(), List.of());
+        GameLookup firstLook = new GameLookup(registries, Map.of(), List.of(), models);
         YamlFolder.load(folder, "items", "item", new Problems(), previous.items(), ItemDefinition::file, new ArrayList<>(),
                 (id, node) -> ItemDefinition.parse(id, node, firstLook, false)).forEach((id, item) -> stacks.put(id, item.stack()));
-        GameLookup lookup = new GameLookup(registries, stacks, Buildings.names(folder));
+        GameLookup lookup = new GameLookup(registries, stacks, Buildings.names(folder), models);
         Map<String, ItemDefinition> items = YamlFolder.load(folder, "items", "item", problems, previous.items(),
                 ItemDefinition::file, keptOld, (id, node) -> ItemDefinition.parse(id, node, lookup, true));
         stacks.clear();
@@ -63,11 +62,7 @@ public final class MobLoader {
         Map<String, Skill.Shared> skills = YamlFolder.load(folder, "skills", "skill", problems, previous.skills(),
                 Skill.Shared::file, keptOld, (id, node) -> Skill.parseShared(id, node, lookup));
         Map<String, MobDefinition> mobs = YamlFolder.load(folder, "mobs", "mob", problems, previous.mobs(),
-                MobDefinition::file, keptOld, (id, node) -> {
-                    MobDefinition mob = MobDefinition.parse(id, node, lookup);
-                    if (mob != null && mob.model() != null) checkModel(node.get("model"), mob.model(), models);
-                    return mob;
-                });
+                MobDefinition::file, keptOld, (id, node) -> MobDefinition.parse(id, node, lookup));
         Map<String, SpawnerDefinition> spawners = YamlFolder.load(folder, "spawners", "spawner", problems, previous.spawners(),
                 SpawnerDefinition::file, keptOld, (id, node) -> SpawnerDefinition.parse(id, node, lookup));
         Map<String, SpawnRule> spawnRules = YamlFolder.load(folder, "natural-spawns", "spawn rule", problems, previous.spawnRules(),
@@ -75,11 +70,7 @@ public final class MobLoader {
 
         SkinFiles skins = SkinFiles.scan(folder.resolve("skins"));
         Map<String, NpcDefinition> npcs = YamlFolder.load(folder, "npcs", "npc", problems, previous.npcs(),
-                NpcDefinition::file, keptOld, (id, node) -> {
-                    NpcDefinition npc = NpcDefinition.parse(id, node, lookup, skins);
-                    if (npc != null && npc.model() != null) checkModel(node.get("model"), npc.model(), models);
-                    return npc;
-                });
+                NpcDefinition::file, keptOld, (id, node) -> NpcDefinition.parse(id, node, lookup, skins));
 
         for (GameLookup.Reference reference : lookup.mobReferences()) {
             if (mobs.containsKey(reference.id())) continue;
@@ -91,7 +82,7 @@ public final class MobLoader {
         warnAboutMissing(lookup.factionReferences(), factions.keySet(), "faction", "");
         warnAboutMissing(lookup.dropReferences(), drops.keySet(), "drop table", " in config/mobwright/drops");
         return new Result(Map.copyOf(mobs), Map.copyOf(spawners), Map.copyOf(npcs), Map.copyOf(factions), Map.copyOf(skills),
-                Map.copyOf(items), Map.copyOf(drops), Map.copyOf(spawnRules), problems.all(), List.copyOf(keptOld));
+                Map.copyOf(items), Map.copyOf(drops), Map.copyOf(spawnRules), models, problems.all(), List.copyOf(keptOld));
     }
 
     private static void warnAboutMissing(List<GameLookup.Reference> references, Set<String> known, String kind, String where) {
@@ -99,13 +90,6 @@ public final class MobLoader {
             if (known.contains(reference.id())) continue;
             reference.node().warn("there is no " + kind + " called '" + reference.id() + "'" + where + "." + Suggest.closest(reference.id(), known));
         }
-    }
-
-    private static void checkModel(ConfigNode node, String model, ModelFiles models) {
-        if (models.hasModel(model)) return;
-        node.warn(models.hasUnexported(model)
-                ? model + ".bbmodel is a Blockbench project. Export it first: File > Export > Export Bedrock Geometry"
-                : "there is no " + model + ".geo.json in config/mobwright/models, so the model won't show");
     }
 
     private MobLoader() {}

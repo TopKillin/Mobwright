@@ -97,7 +97,7 @@ class MobBehaviourTest {
             assertTrue(mob.getItemBySlot(EquipmentSlot.HEAD).isEmpty());
             assertFalse(mob.isBaby());
             assertTrue(mob.isPersistenceRequired());
-            assertEquals("something", mob.getData(ModAttachments.MODEL));
+            assertEquals("something", mob.getData(ModAttachments.MODEL).model());
         });
     }
 
@@ -112,7 +112,7 @@ class MobBehaviourTest {
             Mob loaded = (Mob) EntityType.loadEntityRecursive(saved, level, entity -> entity);
             assertEquals("tank", Mobs.definitionOf(loaded).id());
             level.addFreshEntity(loaded);
-            assertEquals("something", loaded.getData(ModAttachments.MODEL));
+            assertEquals("something", loaded.getData(ModAttachments.MODEL).model());
         });
     }
 
@@ -345,7 +345,7 @@ class MobBehaviourTest {
                       do: [ effect: speed ]
                 """);
         game.run(level -> {
-            assertEquals("two", mob.getData(ModAttachments.MODEL));
+            assertEquals("two", mob.getData(ModAttachments.MODEL).model());
             mob.hurt(level.damageSources().generic(), 1);
         });
         game.ticks(3);
@@ -355,7 +355,7 @@ class MobBehaviourTest {
         game.load("other:\n  base: cow\n");
         game.ticks(3);
         assertTrue(mob.isAlive());
-        assertEquals("", mob.getData(ModAttachments.MODEL));
+        assertEquals("", mob.getData(ModAttachments.MODEL).model());
         assertInstanceOf(Zombie.class, mob);
     }
 

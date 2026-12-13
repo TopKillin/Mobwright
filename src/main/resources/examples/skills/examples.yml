@@ -21,6 +21,7 @@ fire_bolt:
     - sound: { id: entity.blaze.shoot, volume: 0.7 }
     - projectile:
         particle: flame
+        bone: right_hand      # where it comes from
         speed: 14             # blocks per second
         range: 24
         homing: 0.08          # 0 = straight ahead, 1 = can't be dodged

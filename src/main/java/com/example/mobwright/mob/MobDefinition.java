@@ -6,6 +6,7 @@ import com.example.mobwright.config.Range;
 import com.example.mobwright.config.TextColors;
 import com.example.mobwright.drop.DropTable;
 import com.example.mobwright.drop.Rewards;
+import com.example.mobwright.model.ModelLook;
 import com.example.mobwright.skill.Skill;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -32,7 +33,7 @@ import java.util.Map;
  * @param file            the file it was written in
  * @param attributes      health, damage, speed and so on
  * @param equipment       null means "whatever this mob normally wears"
- * @param model           name of the Blockbench model, or null to look like the base mob
+ * @param model           its Blockbench model, or {@link ModelLook#NONE} to look like the base mob
  * @param drops           null means the file has no drops list
  * @param rewards         who gets the drops
  * @param keepNormalDrops whether the base mob's usual loot drops as well
@@ -43,7 +44,7 @@ import java.util.Map;
 public record MobDefinition(String id, String file, EntityType<?> base, @Nullable Component name, boolean showName,
                             Map<Holder<Attribute>, Double> attributes,
                             @Nullable Map<EquipmentSlot, ItemStack> equipment, float equipmentDropChance,
-                            @Nullable String model, boolean despawn, boolean silent, boolean glowing, boolean baby,
+                            ModelLook model, boolean despawn, boolean silent, boolean glowing, boolean baby,
                             boolean fireProof, List<Skill> skills, @Nullable DropTable drops, Rewards rewards,
                             boolean keepNormalDrops, @Nullable Range xp, @Nullable BossBar bossBar,
                             @Nullable String faction, MobAi ai) {
@@ -90,8 +91,7 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
         }
 
         String name = node.text("name", null);
-        String model = node.text("model", null);
-        if (model != null) checkModelName(node.get("model"), model);
+        ModelLook model = ModelLook.parse(node, lookup);
 
         MobAi ai = MobAi.parse(node, lookup);
         Map<Holder<Attribute>, Double> attributes = new LinkedHashMap<>();
@@ -128,11 +128,6 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
                 lookup.faction(node), ai);
         node.finish();
         return base == null ? null : definition;
-    }
-
-    public static void checkModelName(ConfigNode node, String model) {
-        if (model.matches("[a-z0-9_.-]+")) return;
-        node.error("model names can only use small letters, numbers, _ and -, like the file name without .geo.json");
     }
 
     /** Reads {@code equipment: { hand: iron_axe }}. Null if it isn't there. */

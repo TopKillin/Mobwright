@@ -13,6 +13,7 @@ import com.example.mobwright.mob.MobData;
 import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.mob.Threat;
+import com.example.mobwright.model.Bones;
 import com.example.mobwright.network.PlayAnimationPayload;
 import com.example.mobwright.work.BuildTask;
 import com.example.mobwright.work.TaskBoard;
@@ -43,7 +44,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -335,8 +335,11 @@ public final class Actions {
         int amount = options.integer("amount", 20, 1, 1000);
         double spread = options.number("spread", 0.5, 0, 32);
         double speed = options.number("speed", 0.02, 0, 10);
-        return particle == null ? null : (context, target) -> context.level().sendParticles(particle,
-                target.middle().x, target.middle().y, target.middle().z, amount, spread, spread, spread, speed);
+        String bone = options.text("bone", null);
+        return particle == null ? null : (context, target) -> {
+            Vec3 where = bone != null && target.entity() != null ? Bones.position(target.entity(), bone) : target.middle();
+            context.level().sendParticles(particle, where.x, where.y, where.z, amount, spread, spread, spread, speed);
+        };
     }
 
     @Nullable
@@ -389,7 +392,7 @@ public final class Actions {
     private static Action animation(ConfigNode options, GameLookup lookup) {
         String name = options.requiredText("name");
         return name == null ? null : (context, target) -> {
-            if (context.user() instanceof Mob mob) PacketDistributor.sendToPlayersTrackingEntity(mob, new PlayAnimationPayload(mob.getId(), name));
+            if (context.user() instanceof Mob mob) PlayAnimationPayload.send(mob, name);
         };
     }
 
@@ -496,7 +499,7 @@ public final class Actions {
         ParticleOptions particle = options.requiredText("particle") == null ? null : lookup.particle(options.get("particle"));
         Projectiles.Kind kind = new Projectiles.Kind(particle, options.number("speed", 16, 0.5, 100) / 20, options.number("range", 24, 1, 128),
                 options.number("size", 0.4, 0, 8), options.number("gravity", 0, 0, 1), options.number("homing", 0, 0, 1),
-                options.bool("pierce", false), parseSteps(options, "hit", lookup, true), parseSteps(options, "end", lookup, true));
+                options.bool("pierce", false), options.text("bone", null), parseSteps(options, "hit", lookup, true), parseSteps(options, "end", lookup, true));
         int amount = options.integer("amount", 1, 1, 64);
         double spread = options.number("spread", 10, 0, 360);
         if (kind.hit().isEmpty() && kind.end().isEmpty()) options.error("what does it do? Add actions under 'hit:' or 'end:'");

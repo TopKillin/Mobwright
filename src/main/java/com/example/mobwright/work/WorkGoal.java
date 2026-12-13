@@ -1,9 +1,12 @@
 package com.example.mobwright.work;
 
 import com.example.mobwright.mob.Mobs;
+import com.example.mobwright.network.PlayAnimationPayload;
 import com.example.mobwright.npc.NpcEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.phys.Vec3;
@@ -84,6 +87,7 @@ public final class WorkGoal extends Goal {
         if (busyTicks == 0) showChest(true);
         if (busyTicks % 6 == 0) {
             npc.swing(InteractionHand.MAIN_HAND);
+            PlayAnimationPayload.send(npc, "work");
             if (work.breaking()) {
                 SoundType sound = npc.level().getBlockState(pos).getSoundType(npc.level(), pos, npc);
                 npc.level().playSound(null, pos, sound.getHitSound(), npc.getSoundSource(), sound.getVolume() / 4, sound.getPitch() / 2);
@@ -115,7 +119,7 @@ public final class WorkGoal extends Goal {
 
     private void giveUp(BlockPos pos) {
         // It could be in a pit it dug, or behind a wall it built.
-        if (work.important()) npc.appearAt(Mobs.findRoom(worker.level(), Vec3.atBottomCenterOf(pos.above()), 2.5, npc.getDimensions(npc.getPose())));
+        if (work.important()) npc.appearAt(spotFor(worker.level(), work, npc.getDimensions(npc.getPose())));
         if (work.important() && isClose()) {
             walkedTicks = 0;
             tries = 0;
@@ -123,6 +127,11 @@ public final class WorkGoal extends Goal {
         }
         worker.avoid(pos);
         find();
+    }
+
+    /** Somewhere close enough to do this work, also in the corners of the square that findRoom looks in. */
+    static Vec3 spotFor(ServerLevel level, Work work, EntityDimensions size) {
+        return Mobs.findRoom(level, Vec3.atBottomCenterOf(work.pos().above()), Math.min(2.5, work.reach() * 0.7), size);
     }
 
     /** Takes away the cracks and closes the chest. */

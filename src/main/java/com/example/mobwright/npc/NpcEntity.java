@@ -150,7 +150,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         setCustomNameVisible(true);
         entityData.set(TITLE, npc.title() == null ? Component.empty() : npc.title());
         setLook(npc.skin(), npc.playerSkin(), npc.slim());
-        setData(ModAttachments.MODEL, npc.model() == null ? "" : npc.model());
+        setData(ModAttachments.MODEL, npc.model());
         getAttribute(Attributes.SCALE).setBaseValue(npc.scale());
         if (getMaxHealth() != npc.health()) {
             getAttribute(Attributes.MAX_HEALTH).setBaseValue(npc.health());

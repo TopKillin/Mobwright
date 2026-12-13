@@ -5,6 +5,7 @@ import com.example.mobwright.ModAttachments;
 import com.example.mobwright.ModEntities;
 import com.example.mobwright.network.DialogPayloads;
 import com.example.mobwright.network.EditorPayloads;
+import com.example.mobwright.network.FilePayloads;
 import com.example.mobwright.network.PlayAnimationPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -14,6 +15,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -42,7 +44,9 @@ public final class MobwrightClient {
         modEventBus.addListener(this::onRenderersReady);
         NeoForge.EVENT_BUS.addListener(this::onRender);
         modEventBus.addListener(MobwrightClient::addRenderers);
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientFiles.leave());
         MobwrightMod.clientHandler = this::receive;
+        ClientFiles.start(this::forgetModels);
     }
 
     private static void addRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -53,6 +57,8 @@ public final class MobwrightClient {
         Minecraft minecraft = Minecraft.getInstance();
         switch (payload) {
             case PlayAnimationPayload animation -> playAnimation(animation);
+            case FilePayloads.Files files -> ClientFiles.receive(files);
+            case FilePayloads.Part part -> ClientFiles.receive(part);
             case DialogPayloads.Show page -> {
                 if (minecraft.screen instanceof DialogScreen screen) screen.show(page);
                 else minecraft.setScreen(new DialogScreen(page));
@@ -79,6 +85,10 @@ public final class MobwrightClient {
     /** Happens at startup and after every resource reload, so changed models are picked up. */
     private void onRenderersReady(EntityRenderersEvent.AddLayers event) {
         context = event.getContext();
+        forgetModels();
+    }
+
+    private void forgetModels() {
         renderers.clear();
         reportedMissing.clear();
     }
@@ -105,11 +115,11 @@ public final class MobwrightClient {
     @Nullable
     private ModelRenderer rendererFor(LivingEntity mob) {
         if (context == null || !mob.hasData(ModAttachments.MODEL)) return null;
-        String model = mob.getData(ModAttachments.MODEL);
+        String model = mob.getData(ModAttachments.MODEL).model();
         if (model.isEmpty()) return null;
         if (!ModelRenderer.exists(model)) {
             if (reportedMissing.add(model)) {
-                MobwrightMod.LOGGER.warn("Can't show model '{}': {}.geo.json isn't in config/mobwright/models, or has a mistake in it",
+                MobwrightMod.LOGGER.warn("Can't show model '{}': {}.geo.json isn't there, or has a mistake in it",
                         model, model);
             }
             return null;

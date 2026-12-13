@@ -179,6 +179,10 @@ class MobLoaderTest {
         Files.writeString(folder.resolve("models/Big Guy.bbmodel"), "{}");
         assertProblem("a:\n  base: zombie\n  model: big_guy\n", 3, "Export it first");
         Files.writeString(folder.resolve("models/Big Guy.geo.json"), "{}");
+        assertProblem("a:\n  base: zombie\n  model: big_guy\n", 3, "Export them from Blockbench again");
+        Files.writeString(folder.resolve("models/Big Guy.geo.json"), "{ \"minecraft:geometry\": [ { \"bones\": [ { \"name\": \"root\" } ] } ] }");
+        assertProblem("a:\n  base: zombie\n  model: big_guy\n", 3, "no texture");
+        Files.writeString(folder.resolve("models/Big Guy.png"), "");
         assertEquals(List.of(), load("a:\n  base: zombie\n  model: big_guy\n").problems());
     }
 

@@ -66,6 +66,8 @@ neoForge {
             loadedMods = [project.neoForge.mods.visual_check]
             // "gradlew runVisualCheck -Ponly=npcs" skips the mobs and spells.
             systemProperty 'visualCheck.only', project.findProperty('only') ?: ''
+            // Then it plays like someone who doesn't have the models, so the server has to send them.
+            systemProperty 'mobwright.ignoreOwnFiles', String.valueOf(project.findProperty('only') == 'models')
         }
         client { loadedMods = [project.neoForge.mods."${mod_id}"] }
         server { loadedMods = [project.neoForge.mods."${mod_id}"] }

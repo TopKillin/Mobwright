@@ -3,6 +3,7 @@ package com.example.mobwright.client;
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModAttachments;
 import com.example.mobwright.ModEntities;
+import com.example.mobwright.model.ModelLook;
 import com.example.mobwright.model.SkinFiles;
 import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.npc.Dialog;
@@ -135,8 +136,8 @@ final class NpcEditorScreen extends Screen {
         choiceRow(5, "Model", "model", "None (use skin)", files("geo", ".geo.json"), "Blockbench models from config/mobwright/models");
         textRow(6, "Size", "scale", "1", "1 is normal, 2 is twice as big");
         addRenderableWidget(Button.builder(Component.literal("Find new files"), button ->
-                        minecraft.reloadResourcePacks().thenRunAsync(this::rebuildIfOpen, minecraft))
-                .tooltip(Tooltip.create(Component.literal("Loads skins and models you just added. The same as F3+T")))
+                        ClientFiles.refresh().thenRunAsync(this::rebuildIfOpen, minecraft))
+                .tooltip(Tooltip.create(Component.literal("Loads skins and models you just added to your own folders")))
                 .bounds(8, height - 50, PREVIEW_WIDTH - 4, 20).build());
     }
 
@@ -480,7 +481,7 @@ final class NpcEditorScreen extends Screen {
         if (now.equals(previewed)) return;
         previewed = now;
         preview.setLook(draft.text("skin"), draft.text("player-skin"), draft.flag("slim", false));
-        preview.setData(ModAttachments.MODEL, draft.text("model"));
+        preview.setData(ModAttachments.MODEL, ModelLook.of(draft.text("model")));
         GEAR.forEach((key, slot) -> preview.setItemSlot(slot, item(draft.gear(key))));
     }
 

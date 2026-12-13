@@ -64,8 +64,9 @@ public final class VisualCheck {
         NpcCheck npcs = new NpcCheck(this, minecraft);
         if (only.isEmpty() || only.equals("npcs")) tick = npcs.addSteps(tick);
         if (only.isEmpty() || only.equals("jobs")) tick = new JobCheck(this, npcs, minecraft).addSteps(tick);
-        if (only.isEmpty() || only.equals("items")) tick = new ItemCheck(this, minecraft).addSteps(tick);
         if (only.isEmpty() || only.equals("work")) tick = new WorkCheck(this, npcs, minecraft).addSteps(tick);
+        if (only.isEmpty() || only.equals("items")) tick = new ItemCheck(this, minecraft).addSteps(tick); // last, because it ends with a night full of monsters
+        if (only.equals("models")) tick = new ModelCheck(this, npcs, minecraft).addSteps(tick); // not in the full check, see build.gradle
         at(tick + 5, minecraft::stop);
     }
 

@@ -95,7 +95,7 @@ public final class NpcEditing {
             if (node != null && node.get(id) != null) {
                 Map<String, ItemStack> items = new HashMap<>();
                 Mobs.items().forEach((itemId, item) -> items.put(itemId, item.stack()));
-                NpcDefinition.parse(id, node.get(id), new GameLookup(registries, items, Buildings.names(folder)), SkinFiles.scan(folder.resolve("skins")));
+                NpcDefinition.parse(id, node.get(id), new GameLookup(registries, items, Buildings.names(folder), Mobs.models()), SkinFiles.scan(folder.resolve("skins")));
             }
             if (problems.errorCount() > 0) {
                 return problems.all().stream().filter(Problems.Problem::blocking).map(problem -> describe(id, problem)).toList();

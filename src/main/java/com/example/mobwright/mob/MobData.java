@@ -40,6 +40,8 @@ public final class MobData {
     @Nullable private BlockPos home;
     /** How many ticks ago it last had a target, or -1 if it isn't fighting. Not saved. */
     private int calmTicks = -1;
+    /** Until players have had a moment to notice it. Not saved. */
+    private boolean justSpawned;
 
     public MobData(String id) { this(id, FIRST_PHASE, List.of(), Optional.empty()); }
 
@@ -51,6 +53,9 @@ public final class MobData {
     }
 
     public String id() { return id; }
+
+    boolean isJustSpawned() { return justSpawned; }
+    void setJustSpawned(boolean justSpawned) { this.justSpawned = justSpawned; }
 
     /** Any name the files use. Skills can wait for it, so a boss can fight differently when it's nearly dead. */
     public String phase() { return phase; }

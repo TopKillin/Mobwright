@@ -1,6 +1,7 @@
 package com.example.mobwright.skill;
 
 import com.example.mobwright.MobwrightMod;
+import com.example.mobwright.model.Bones;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.server.level.ServerLevel;
@@ -31,11 +32,12 @@ final class Projectiles {
      * @param gravity how much faster it falls every tick, in blocks per tick
      * @param homing  from 0 (straight ahead) to 1 (turns right away)
      * @param pierce  flies on after hitting someone
+     * @param bone    the part of the body it comes from, or null for the eyes
      * @param hit     what it does to whoever it hits
      * @param end     what happens where it stops
      */
     record Kind(ParticleOptions particle, double speed, double range, double size, double gravity, double homing,
-                boolean pierce, List<Skill.Step> hit, List<Skill.Step> end) {}
+                boolean pierce, @Nullable String bone, List<Skill.Step> hit, List<Skill.Step> end) {}
 
     private static final class Shot {
         final SkillContext context;
@@ -60,7 +62,7 @@ final class Projectiles {
     /** @param spread the angle between two of them, in degrees */
     static void shoot(SkillContext context, Kind kind, Target target, int amount, double spread) {
         boolean atSelf = target.entity() == context.user(); // then it flies where the user looks
-        Vec3 from = context.user().getEyePosition().subtract(0, 0.2, 0);
+        Vec3 from = kind.bone() == null ? context.user().getEyePosition().subtract(0, 0.2, 0) : Bones.position(context.user(), kind.bone());
         Vec3 aim = atSelf ? context.user().getLookAngle() : target.middle().subtract(from);
         if (aim.lengthSqr() < 1e-6) aim = context.user().getLookAngle();
         for (int i = 0; i < amount; i++) {

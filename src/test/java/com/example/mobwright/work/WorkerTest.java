@@ -406,4 +406,18 @@ class WorkerTest {
             return jobs;
         }));
     }
+
+    /** Otherwise it stays away from the chest for a minute and says that things are missing. */
+    @Test
+    void whoCantFindAWayAppearsCloseEnough() {
+        chest(CHEST, "");
+        game.run(level -> {
+            Work work = Work.at(CHEST, 1, false, () -> true, () -> {}, "");
+            Vec3 middle = Vec3.atCenterOf(CHEST);
+            for (int i = 0; i < 1000; i++) {
+                Vec3 spot = WorkGoal.spotFor(level, work, net.minecraft.world.entity.EntityType.ZOMBIE.getDimensions());
+                assertTrue(Math.hypot(spot.x - middle.x, spot.z - middle.z) <= work.reach(), spot + " is too far from " + middle);
+            }
+        });
+    }
 }

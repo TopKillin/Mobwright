@@ -103,11 +103,8 @@ public record TestServer(MinecraftServer server, Path folder) {
         long giveUp = System.currentTimeMillis() + 20_000;
         while (server.getTickCount() < until) {
             if (System.currentTimeMillis() > giveUp) throw new AssertionError("the test server stopped ticking");
-            try {
-                Thread.sleep(1);
-            } catch (InterruptedException e) {
-                throw new RuntimeException(e);
-            }
+            // Not sleep: the server runs as fast as it can, and would be many ticks further when we wake up.
+            Thread.onSpinWait();
         }
     }
 }

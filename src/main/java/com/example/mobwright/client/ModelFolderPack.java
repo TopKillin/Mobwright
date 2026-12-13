@@ -1,8 +1,6 @@
 package com.example.mobwright.client;
 
 import com.example.mobwright.MobwrightMod;
-import com.example.mobwright.model.ModelFiles;
-import com.example.mobwright.model.SkinFiles;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.AbstractPackResources;
@@ -19,23 +17,16 @@ import net.minecraft.world.flag.FeatureFlagSet;
 import javax.annotation.Nullable;
 import java.io.InputStream;
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 /**
  * Makes the game treat the models and skins folders as a resource pack that is always on,
- * so files can be dropped in without building one.
+ * so files can be dropped in without building one. The files of the server we play on are in it as well.
  */
 final class ModelFolderPack extends AbstractPackResources {
-    private final Map<String, Path> files;
-
-    private ModelFolderPack(PackLocationInfo location, Map<String, Path> files) {
-        super(location);
-        this.files = files;
-    }
+    private ModelFolderPack(PackLocationInfo location) { super(location); }
 
     /** The folders are looked through again every time resources reload (F3+T). */
     static Pack create() {
@@ -44,9 +35,8 @@ final class ModelFolderPack extends AbstractPackResources {
         Pack.ResourcesSupplier supplier = new Pack.ResourcesSupplier() {
             @Override
             public PackResources openPrimary(PackLocationInfo info) {
-                Map<String, Path> files = new HashMap<>(ModelFiles.scan(MobwrightMod.folder().resolve("models")).resources());
-                files.putAll(SkinFiles.scan(MobwrightMod.folder().resolve("skins")).resources());
-                return new ModelFolderPack(info, files);
+                ClientFiles.lookAgain();
+                return new ModelFolderPack(info);
             }
 
             @Override
@@ -69,14 +59,14 @@ final class ModelFolderPack extends AbstractPackResources {
     @Override
     public IoSupplier<InputStream> getResource(PackType type, ResourceLocation location) {
         if (type != PackType.CLIENT_RESOURCES || !location.getNamespace().equals(MobwrightMod.MODID)) return null;
-        Path file = files.get(location.getPath());
+        Path file = ClientFiles.get(location.getPath());
         return file == null ? null : IoSupplier.create(file);
     }
 
     @Override
     public void listResources(PackType type, String namespace, String folder, ResourceOutput output) {
         if (type != PackType.CLIENT_RESOURCES || !namespace.equals(MobwrightMod.MODID)) return;
-        files.forEach((path, file) -> {
+        ClientFiles.all().forEach((path, file) -> {
             if (path.startsWith(folder + "/")) {
                 output.accept(ResourceLocation.fromNamespaceAndPath(namespace, path), IoSupplier.create(file));
             }

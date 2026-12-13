@@ -5,6 +5,7 @@ import com.example.mobwright.config.TextColors;
 import com.example.mobwright.faction.Faction;
 import com.example.mobwright.faction.Factions;
 import com.example.mobwright.network.DialogPayloads;
+import com.example.mobwright.network.PlayAnimationPayload;
 import com.example.mobwright.skill.SkillRunner;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -112,6 +113,7 @@ public final class Conversations {
         Talk talk = new Talk(player, npc, text, choices, ++lastNumber);
         TALKS.remove(player.getUUID());
         TALKS.put(player.getUUID(), talk);
+        PlayAnimationPayload.send(npc, "talk");
         PacketDistributor.sendToPlayer(player, new DialogPayloads.Show(talk.number(), npc.getDisplayName(),
                 fillIn(text, player, npc), choices.stream().map(choice -> fillIn(choice.text(), player, npc)).toList()));
     }

@@ -1,6 +1,7 @@
 package com.example.mobwright.mob;
 
 import com.example.mobwright.MobwrightMod;
+import com.example.mobwright.network.PlayAnimationPayload;
 import com.example.mobwright.skill.SkillRunner;
 import com.example.mobwright.skill.Trigger;
 import net.minecraft.ChatFormatting;
@@ -75,6 +76,11 @@ public final class MobEvents {
         if (!(event.getEntity() instanceof Mob mob) || mob.level().isClientSide || !mob.isAlive()) return;
         MobDefinition definition = Mobs.definitionOf(mob);
         if (definition == null) return;
+        if (Mobs.dataOf(mob).isJustSpawned() && mob.tickCount >= 2) {
+            // Only now, because players' games have to know the mob first.
+            Mobs.dataOf(mob).setJustSpawned(false);
+            PlayAnimationPayload.send(mob, "spawn");
+        }
         if (definition.fireProof()) mob.clearFire();
         if (definition.bossBar() != null) BossBars.track(mob, definition.bossBar());
         LivingEntity target = mob.getTarget();

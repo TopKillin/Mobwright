@@ -1,6 +1,7 @@
 package com.example.mobwright.client;
 
 import com.example.mobwright.MobwrightMod;
+import com.example.mobwright.ModAttachments;
 import com.example.mobwright.model.ModelFiles;
 import com.google.common.collect.MapMaker;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -25,11 +26,16 @@ final class ModelRenderer extends GeoReplacedEntityRenderer<LivingEntity, ModelA
     private final ModelAnimations animations;
     /** weakKeys: an entry disappears by itself once the mob is gone. It also tells apart mobs that reuse an id. */
     private final ConcurrentMap<LivingEntity, ModelAnimatable> animatables = new MapMaker().weakKeys().makeMap();
+    private boolean timeForParticles;
 
     ModelRenderer(EntityRendererProvider.Context context, String model) {
         super(context, new Model(model), null);
         this.animations = new ModelAnimations(location(ModelFiles.animationPath(model)));
+        addRenderLayer(new AttachedLayer(this));
     }
+
+    /** Whether the mob we're drawing now should make particles. All of them at once, so this is found out only once per mob. */
+    boolean isTimeForParticles() { return timeForParticles; }
 
     static boolean exists(String model) {
         return GeckoLibCache.getBakedModels().containsKey(location(ModelFiles.geometryPath(model)));
@@ -46,6 +52,7 @@ final class ModelRenderer extends GeoReplacedEntityRenderer<LivingEntity, ModelA
     @Override
     public void render(LivingEntity mob, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
         this.currentEntity = mob;
+        this.timeForParticles = animatableOf(mob).isTimeForParticles(mob.tickCount);
         defaultRender(pose, animatableOf(mob), buffers, null, null, yaw, partialTick, light);
     }
 
@@ -68,7 +75,7 @@ final class ModelRenderer extends GeoReplacedEntityRenderer<LivingEntity, ModelA
     /** With its own death animation, the model shouldn't also tip over sideways. */
     @Override
     protected float getDeathMaxRotation(ModelAnimatable animatable) {
-        return animations.find("death") != null ? 0 : 90;
+        return animatable.pick(currentEntity.getData(ModAttachments.MODEL), "death") != null ? 0 : 90;
     }
 
     /** Tells GeckoLib which files belong to the model, and turns the bone called "head" to where the mob looks. */

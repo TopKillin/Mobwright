@@ -8,7 +8,7 @@ skills; drops, Blockbench models, boss bars and spawners; mobs that appear in th
 stats and skills; shared drop tables and rewards for everyone who helped; mobs that cast spells from the MagicSpells mod;
 factions and reputation; and NPCs with an in-game editor, skins, dialogs and jobs: traders, guards, followers, and workers
 who farm, cut trees, mine, carry things and build houses.
-**Next:** better models. **Later:** quests, leaders and settlements.
+**Later:** quests, leaders and settlements.
 
 ---
 
@@ -76,7 +76,7 @@ In a normal Minecraft install it's `.minecraft/config/mobwright/`. You can make 
 > you may have edited. Delete the `mobs` and `npcs` folders to get the new examples. If you made something yourself in
 > them, move that out first.
 
-After changing any **`.yml` file**, type `/mobwright reload`. After changing a **model or skin**, press **F3+T**.
+After changing any **`.yml` file**, a **model** or a **skin**, type `/mobwright reload`.
 
 If a mob has a mistake in it, you get a message like this, and the old version of that mob stays in use:
 
@@ -236,7 +236,7 @@ A single action can have its own target, which then counts instead of the skill'
 | Jump there * | `leap: 1` | `strength`, `height` (0.4) |
 | Teleport there * | `teleport: behind` | `where`: `near`, `behind` or `at` |
 | Summon mobs * | `summon: goblin` | `mob` (yours or a normal one), `amount` (1), `radius` (2), `max-nearby` (10) |
-| Particles * | `particles: flame` | `id`, `amount` (20), `spread` (0.5), `speed` (0.02) |
+| Particles * | `particles: flame` | `id`, `amount` (20), `spread` (0.5), `speed` (0.02), `bone` |
 | Sound * | `sound: entity.blaze.death` | `id`, `volume` (1), `pitch` (1) |
 | Explosion * | `explode: 2` | `power`, `fire` (false), `break-blocks` (false) |
 | Lightning * | `lightning: true` | `damage` (true) |
@@ -267,7 +267,7 @@ player is looking:
 ```
 
 More options: `size` (0.4, how close it has to come), `gravity` (0), `pierce: true` to fly on through whoever it hits,
-and `amount` with `spread` (degrees between them) to shoot several at once.
+and `amount` with `spread` (degrees between them) to shoot several at once, and `bone` (see "Hands, and things on the body").
 
 **Auras** repeat something on a target: `aura: { seconds: 6, every: 1, do: [ damage: 1 ], end: [ explode: 1 ] }`.
 
@@ -763,23 +763,84 @@ saved. It can be 64 blocks long, wide and high. Files made with Minecraft's own 
    | `my_mob.animation.json` | *Animation → Export Animations* (optional) |
    | `my_mob.png` | Right-click the texture → *Save As* |
 
-3. Write `model: my_mob` in the mob file, then `/mobwright reload` and **F3+T**.
+3. Write `model: my_mob` in the mob file, then `/mobwright reload`.
 
 A `.bbmodel` file is Blockbench's own project file. The game can't read it, so it has to be exported.
 
-**Animations with these names play by themselves:** `idle`, `walk`, `attack` and `death`. Blockbench's long names, like
-`animation.my_mob.walk`, work too. Any other animation can be played by a skill with `animation: name`.
-The game removes a dead mob after one second, so keep `death` shorter than that.
+### Animations
 
-**A bone called `head`** turns to where the mob is looking.
+Animations with these names play by themselves. Blockbench's long names, like `animation.my_mob.walk`, work too.
+
+| Name | When | If the model doesn't have it |
+|---|---|---|
+| `idle` | Standing still | Nothing moves |
+| `walk`, `run` | Walking, and going fast | `run` looks like `walk`, `walk` like `idle` |
+| `swim`, `fly`, `sit` | In water, in the air (flying mobs only), riding something | `swim` looks like `walk`, the others like `idle` |
+| `attack` | Hitting someone | |
+| `hurt` | Being hit, if it isn't doing something else | |
+| `spawn` | It was just spawned by this mod | |
+| `talk` | An NPC says something in a dialog | |
+| `work` | A worker does something | `attack` |
+| `death` | Dying. The game removes it after one second, so keep this shorter | It falls over |
+
+Does your model use other names, or do you want some variation? Say so in the mob or NPC file:
+
+```yaml
+my_mob:
+  base: zombie
+  model: my_mob
+  animations:
+    walk: stomp              # play "stomp" while it walks
+    attack: [slash, stab]    # one of these each time
+    hurt: none               # nothing
+```
+
+Any other animation can be played by a skill with `animation: name`.
+
+### Hands, and things on the body
+
+- **A bone called `head`** turns to where the mob is looking.
+- **Bones called `right_hand` and `left_hand`** hold the mob's items. Put the *pivot point* of the bone where the hand
+  is. It can be an empty group inside the arm, so it moves along.
+
+With `attach` you can put things on any bone:
+
+```yaml
+  attach:
+    right_hand: { item: ember_blade, scale: 1.4 }              # only looks: it isn't really holding it
+    back: { item: shield, rotate: [0, 180, 0], move: [0, 4, -3] }
+    tail: hand                                                 # whatever it holds, but in its tail
+    head: [ head, { particle: flame, move: [0, 10, 0] } ]      # its hat, and fire on top
+    left_hand: none                                            # nothing here
+```
+
+| Option | Meaning |
+|---|---|
+| `item` | An item, or what the mob has in one of its slots: `hand`, `offhand`, `head`, `chest`, `legs`, `feet` |
+| `particle` | Instead of an item: particles that keep coming from there |
+| `scale` | 1 is normal |
+| `rotate` | In degrees: [forward, around, sideways] |
+| `move` | In pixels: [to its right, up, forward] |
+
+Armor shows as an item there, not as if it's worn. That's fine for blocks and heads, but a helmet looks flat.
+
+**Skills can start at a bone** too. Use `bone` in a `projectile` or `particles`:
+
+```yaml
+- projectile: { particle: flame, bone: right_hand, hit: [ damage: 5 ] }
+- particles: { id: smoke, bone: head }
+```
+
+They start where the bone is when the mob stands still, so the middle of a big swing can be a bit off. Mobs without a
+model have `head`, `body`, `right_hand` and `left_hand`.
 
 Good to know:
 
 - **Other programs** work if they can export Bedrock geometry (`.geo.json`). Free-form 3D models, like most Blender
   ones, don't: Minecraft models are made of boxes.
-- **Multiplayer:** every player needs the model and skin files in their own `config/mobwright/` folder. Without them they
-  see the base mob, or a normal skin.
-- Held items and armor don't show on a custom model yet.
+- **Multiplayer:** players get the models and skins from the server by themselves when they join, and after
+  `/mobwright reload`. They're kept in the `mobwright-cache` folder of their game, so that happens only once. One file can
+  be 8 MB, and all of them together 128 MB. Remember that this also means every player can look at those files.
 - The ender dragon can't have a custom model.
 
 ## 11. Sharing the mod
@@ -798,4 +859,4 @@ To add a new skill action, look at the top of `skill/Actions.java`. It's one lin
 - `gradlew.bat runVisualCheck` starts the real game, plays through the example mobs by itself and saves pictures in
   `run/visual-check/screenshots`. If the MagicSpellsNeo project is next to this one and has been built, it also tries
   some spells. Add `-Ponly=npcs` to check only the NPCs, or
-  `-Ponly=jobs` for only their jobs and the bigger skills, `-Ponly=items` or `-Ponly=work`.
+  `-Ponly=jobs` for only their jobs and the bigger skills, `-Ponly=items`, `-Ponly=work` or `-Ponly=models`.

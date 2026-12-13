@@ -5,6 +5,9 @@ import com.example.mobwright.ModAttachments;
 import com.example.mobwright.drop.DropTable;
 import com.example.mobwright.faction.Faction;
 import com.example.mobwright.item.ItemDefinition;
+import com.example.mobwright.model.ModelFiles;
+import com.example.mobwright.model.ModelLook;
+import com.example.mobwright.model.SharedFiles;
 import com.example.mobwright.npc.NpcDefinition;
 import com.example.mobwright.npc.NpcEntity;
 import com.example.mobwright.skill.Skill;
@@ -82,6 +85,7 @@ public final class Mobs {
         Buildings.forget();
         lastLoad = MobLoader.load(folder, server.registryAccess(), lastLoad);
         BossBars.clear();
+        SharedFiles.update(server, folder, lastLoad.models());
         MobwrightMod.LOGGER.info("Loaded {} mobs, {} items, {} spawners and {} NPCs", lastLoad.mobs().size(), lastLoad.items().size(),
                 lastLoad.spawners().size(), lastLoad.npcs().size());
         lastLoad.problems().forEach(problem -> MobwrightMod.LOGGER.warn("{}", problem));
@@ -96,6 +100,9 @@ public final class Mobs {
         }
         return lastLoad;
     }
+
+    /** The files in config/mobwright/models. */
+    public static ModelFiles models() { return lastLoad.models(); }
 
     static void clear() {
         lastLoad = MobLoader.Result.EMPTY;
@@ -141,8 +148,8 @@ public final class Mobs {
     /** Tells players' games which model to show. They don't have the mob files, only the model files. */
     static void updateModel(Mob mob) {
         MobDefinition definition = definitionOf(mob);
-        String model = definition == null || definition.model() == null ? "" : definition.model();
-        String current = mob.hasData(ModAttachments.MODEL) ? mob.getData(ModAttachments.MODEL) : "";
+        ModelLook model = definition == null ? ModelLook.NONE : definition.model();
+        ModelLook current = mob.hasData(ModAttachments.MODEL) ? mob.getData(ModAttachments.MODEL) : ModelLook.NONE;
         if (!Objects.equals(model, current)) mob.setData(ModAttachments.MODEL, model);
     }
 
@@ -186,7 +193,9 @@ public final class Mobs {
         mob.getPassengers().forEach(Entity::discard);
         mob.ejectPassengers();
 
-        mob.setData(ModAttachments.MOB, new MobData(definition.id()));
+        MobData data = new MobData(definition.id());
+        data.setJustSpawned(true);
+        mob.setData(ModAttachments.MOB, data);
         updateModel(mob);
         mob.setBaby(definition.baby());
         definition.attributes().forEach((attribute, value) -> setAttribute(mob, attribute, value));
