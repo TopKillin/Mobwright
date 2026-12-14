@@ -913,8 +913,14 @@ Good to know:
 
 ## 11. Sharing the mod
 
-`gradlew.bat build` makes `build/libs/mobwright-0.1.0.jar`. Players need that file **and**
-[GeckoLib](https://modrinth.com/mod/geckolib) for NeoForge 1.21.1, version 4.8 or newer.
+`gradlew.bat build` makes `build/libs/mobwright-neoforge-1.21.1-<version>.jar`. The version is in `gradle.properties`. That one file is
+all players need: [GeckoLib](https://github.com/bernie-g/geckolib) (MIT license), which shows the Blockbench models, is inside.
+
+To install it: get Minecraft 1.21.1 with [NeoForge](https://neoforged.net) 21.1.150 or newer, and put the file in the
+`mods` folder. To play together, the server and all players need it.
+
+The example bandits, frost archers and brood mothers appear in the world by themselves. To stop that, empty
+`config/mobwright/natural-spawns/examples.yml` (but keep the file) and type `/mobwright reload`.
 
 There's no license yet, which means "all rights reserved". Pick one before you publish the code.
 

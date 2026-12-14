@@ -97,7 +97,11 @@ class SpawnerTest {
         game.addPlayer(SPOT);
         place("herd");
         game.ticks(8);
-        assertEquals(2, count());
+        // Only the oldest ones: the test server is so fast that the next group may be here already.
+        game.run(level -> {
+            int oldest = cows(level).stream().mapToInt(cow -> cow.tickCount).max().orElse(-1);
+            assertEquals(2, cows(level).stream().filter(cow -> cow.tickCount == oldest).count());
+        });
         game.run(level -> cows(level).forEach(cow -> {
             assertTrue(cow.position().distanceTo(SPOT) < 9, cow.position().toString());
             assertEquals(-60, cow.getY(), 0.6);

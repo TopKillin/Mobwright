@@ -8,7 +8,7 @@ version = mod_version
 group = mod_group_id
 
 base {
-    archivesName = mod_id
+    archivesName = "${mod_id}-neoforge-${minecraft_version}"
 }
 
 // Minecraft 1.21.1 requires Java 21.
@@ -35,6 +35,8 @@ sourceSets {
 }
 configurations {
     visualCheckImplementation.extendsFrom implementation
+    // Only the one inside our jar, like a player who drops in that single file.
+    visualCheckRuntimeClasspath { exclude group: 'software.bernie.geckolib' }
 }
 
 neoForge {
@@ -84,8 +86,14 @@ neoForge {
 }
 
 dependencies {
-    // Animated Blockbench models.
-    implementation "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
+    // Animated Blockbench models. Also packed inside our jar, so players only need one file.
+    // If another mod or the player brings a newer one, the game uses that.
+    jarJar(implementation("software.bernie.geckolib:geckolib-neoforge-${minecraft_version}")) {
+        version {
+            strictly '[4.8,5)'
+            prefer geckolib_version
+        }
+    }
 
     // SnakeYAML reads the mob files.
     // "jarJar" packs it inside our mod jar so players don't need to install it separately.

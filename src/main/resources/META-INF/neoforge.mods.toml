@@ -13,7 +13,7 @@ Build your own mobs and NPCs: stats, gear, skills, drops, dialogs, skins and Blo
 [[dependencies.${mod_id}]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21.1,)"
+versionRange = "[21.1.150,)"
 ordering = "NONE"
 side = "BOTH"
 
