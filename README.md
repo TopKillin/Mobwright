@@ -1,5 +1,8 @@
 # Mobwright (NeoForge 1.21.1)
 
+**Download:** [mobwright-neoforge-1.21.1-0.1.0-beta.1.jar](download/mobwright-neoforge-1.21.1-0.1.0-beta.1.jar) (press the
+download button on that page). Put it in your `mods` folder. You need NeoForge 21.1.150 or newer.
+
 Make your own mobs, items and NPCs: stats, gear, skills, drops, dialogs, skins and Blockbench models.
 Mobs and items are simple text files. NPCs can also be changed in the game. No Java needed.
 

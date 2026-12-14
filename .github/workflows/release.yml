@@ -36,4 +36,4 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           case "$VERSION" in *-*) beta=--prerelease ;; *) beta= ;; esac
-          gh release create "v$VERSION" build/libs/*.jar --target "$GITHUB_SHA" --title "Mobwright $VERSION" --notes-file RELEASE-NOTES.md $beta
+          gh release create "v$VERSION" build/libs/*.jar --title "Mobwright $VERSION" --notes-file RELEASE-NOTES.md $beta
