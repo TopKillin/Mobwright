@@ -1,0 +1,39 @@
+# Makes a release with the mod's jar on GitHub. To release a new version: change mod_version in gradle.properties,
+# write what's new in RELEASE-NOTES.md, and push. If that version already has a release, nothing happens.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [gradle.properties, RELEASE-NOTES.md, .github/workflows/release.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Which version is this?
+        id: version
+        run: |
+          version=$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '\r')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-java@v4
+        if: steps.version.outputs.new == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the jar
+        if: steps.version.outputs.new == 'true'
+        run: sh ./gradlew build -x test --console=plain
+      - name: Make the release
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          case "$VERSION" in *-*) beta=--prerelease ;; *) beta= ;; esac
+          gh release create "v$VERSION" build/libs/*.jar --target "$GITHUB_SHA" --title "Mobwright $VERSION" --notes-file RELEASE-NOTES.md $beta

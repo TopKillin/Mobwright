@@ -916,6 +916,9 @@ Good to know:
 `gradlew.bat build` makes `build/libs/mobwright-neoforge-1.21.1-<version>.jar`. The version is in `gradle.properties`. That one file is
 all players need: [GeckoLib](https://github.com/bernie-g/geckolib) (MIT license), which shows the Blockbench models, is inside.
 
+To release a new version on GitHub: change `mod_version` in `gradle.properties`, write what's new in `RELEASE-NOTES.md`,
+commit and push. GitHub then builds the jar and puts it under **Releases**.
+
 To install it: get Minecraft 1.21.1 with [NeoForge](https://neoforged.net) 21.1.150 or newer, and put the file in the
 `mods` folder. To play together, the server and all players need it.
 
