@@ -2,6 +2,7 @@ package com.example.mobwright.mob;
 
 import com.example.mobwright.config.YamlText;
 import com.example.mobwright.editor.Draft;
+import com.example.mobwright.skill.SkillParts;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -63,7 +64,10 @@ public final class MobDraft extends Draft {
     }
 
     @Override
-    public String yaml() { return YamlText.write(Map.of(id, inOrder(ORDER, Map.of()))); }
+    public String yaml() {
+        tidySkills();
+        return YamlText.write(Map.of(id, inOrder(ORDER, Map.of())));
+    }
 
     // ------------------------------------------------------------------ boss bar
 
@@ -182,23 +186,58 @@ public final class MobDraft extends Draft {
 
     // ------------------------------------------------------------------ skills
 
-    /** One line for every skill, like "hurt (25%): effect, sound". They can only be changed in the file. */
-    public List<String> skills() {
-        List<String> lines = new ArrayList<>();
-        for (Object each : listOf(options.get("skills"))) {
-            Map<String, Object> skill = mapOrEmpty(each);
-            StringBuilder line = new StringBuilder(textOf(skill.get("when")));
-            if (skill.containsKey("every")) line.append(" every ").append(textOf(skill.get("every"))).append("s");
-            if (skill.containsKey("if")) line.append(" if ").append(String.join(", ", mapOrEmpty(skill.get("if")).keySet()));
-            line.append(": ").append(String.join(", ", listOf(skill.get("do")).stream().map(MobDraft::describeAction).toList()));
-            lines.add(line.toString());
-        }
-        return lines;
+    private static final List<String> SKILL_ORDER = List.of("when", "every", "signal", "once", "if", "target", "cooldown", "do");
+
+    /** Its skills. Changes to the list and to the skills in it are kept. */
+    public List<Object> skills() { return options.containsKey("skills") ? listIn(options, "skills") : new ArrayList<>(); }
+
+    /** A new skill at the end, which does nothing yet. Returns it so it can be changed. */
+    public Map<String, Object> addSkill(String when) {
+        Map<String, Object> skill = new LinkedHashMap<>();
+        skill.put("when", when);
+        String every = SkillParts.WHEN.get(when) == null ? "" : SkillParts.WHEN.get(when).value();
+        if (!every.isEmpty()) skill.put(when.equals("timer") ? "every" : "signal", every);
+        String target = SkillParts.usualTarget(when);
+        if (target != null) skill.put("target", target);
+        skill.put("do", new ArrayList<>());
+        if (!options.containsKey("skills")) options.put("skills", new ArrayList<>());
+        listIn(options, "skills").add(skill);
+        return skill;
     }
 
-    private static String describeAction(Object action) {
-        String name = nameOf(action);
-        String option = optionOf(action);
-        return name.equals("skill") && option != null ? option : name;
+    public void removeSkill(int index) {
+        skills().remove(index);
+        if (skills().isEmpty()) options.remove("skills");
+    }
+
+    /** Puts the options of a skill in the usual order, because new ones were added at the end. */
+    @SuppressWarnings("unchecked")
+    private void tidySkills() {
+        for (Object each : skills()) {
+            if (!(each instanceof Map<?, ?> map)) continue;
+            Map<String, Object> skill = (Map<String, Object>) map;
+            Map<String, Object> ordered = new LinkedHashMap<>();
+            for (String key : SKILL_ORDER) if (skill.containsKey(key)) ordered.put(key, skill.get(key));
+            skill.forEach(ordered::putIfAbsent);
+            if (List.copyOf(ordered.keySet()).equals(List.copyOf(skill.keySet()))) continue;
+            skill.clear();
+            skill.putAll(ordered);
+        }
+    }
+
+    /** A list inside a skill, like its "do". Made if it isn't there yet. */
+    public static List<Object> listOf(Map<String, Object> skill, String key) { return listIn(skill, key); }
+
+    /** One map in a list, after making sure it can be changed. */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> mapOf(List<Object> list, int index) {
+        if (!(list.get(index) instanceof LinkedHashMap)) list.set(index, new LinkedHashMap<>((Map<String, Object>) list.get(index)));
+        return (Map<String, Object>) list.get(index);
+    }
+
+    /** The "if" of a skill. Made if it isn't there yet. */
+    public static Map<String, Object> conditionsOf(Map<String, Object> skill) {
+        if (!(skill.get("if") instanceof Map)) skill.put("if", new LinkedHashMap<>());
+        return mapOrEmpty(skill.get("if"));
     }
 }

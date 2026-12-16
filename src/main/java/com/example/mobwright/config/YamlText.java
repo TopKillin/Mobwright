@@ -72,9 +72,40 @@ public final class YamlText {
         return Tag.NULL.equals(node.getTag()) ? null : ((ScalarNode) node).getValue();
     }
 
-    public static String write(Map<String, Object> content) {
+    public static String write(Map<String, Object> content) { return yaml(DumperOptions.FlowStyle.BLOCK).dump(content); }
+
+    /**
+     * One value on one line, for a box in the editor. A map loses its outer { }, so it looks like {@code id: poison, seconds: 4}.
+     * Text stays as it is, unless it would be read back as something else.
+     */
+    public static String flow(@Nullable Object value) {
+        if (value == null) return "";
+        if (value instanceof String text) return looksLikeMore(text) ? "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" : text;
+        String text = yaml(DumperOptions.FlowStyle.FLOW).dump(value).strip();
+        return value instanceof Map && text.startsWith("{") && text.endsWith("}") ? text.substring(1, text.length() - 1).strip() : text;
+    }
+
+    /** Reads what {@link #flow} wrote, or what a player typed. Null for nothing. */
+    @Nullable
+    public static Object readFlow(String text) throws YAMLException {
+        String value = text.strip();
+        if (value.isEmpty()) return null;
+        if (!looksLikeMore(value)) return value;
+        Object read = read("value: " + (value.matches(KEY + ".*") ? "{" + value + "}" : value)).get("value");
+        if (read == null) throw new YAMLException("that's empty");
+        return read;
+    }
+
+    /** Like "id: poison". Small letters only, so normal text with a colon in it stays text. */
+    private static final String KEY = "[a-z][a-z0-9_-]*:(\\s.*|$)";
+
+    private static boolean looksLikeMore(String text) {
+        return text.matches(KEY + ".*") || text.matches("[\\[{\"'].*") || !text.equals(text.strip());
+    }
+
+    private static Yaml yaml(DumperOptions.FlowStyle style) {
         DumperOptions options = new DumperOptions();
-        options.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+        options.setDefaultFlowStyle(style);
         options.setIndent(2);
         options.setIndicatorIndent(2);
         options.setIndentWithIndicator(true);
@@ -96,7 +127,7 @@ public final class YamlText {
                 addImplicitResolver(Tag.NULL, EMPTY, null);
             }
         };
-        return new Yaml(new SafeConstructor(new LoaderOptions()), representer, options, resolver).dump(content);
+        return new Yaml(new SafeConstructor(new LoaderOptions()), representer, options, resolver);
     }
 
     /**

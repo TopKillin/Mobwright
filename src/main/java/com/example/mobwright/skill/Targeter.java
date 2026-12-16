@@ -139,6 +139,14 @@ public interface Targeter {
         return Factions.of(mob) != null ? Factions.isHostile(mob, user) : Mobs.isMonster(mob);
     }
 
+    /** Every kind of target there is. */
+    static List<String> names() {
+        List<String> names = new ArrayList<>(Types.PLAIN.keySet());
+        names.addAll(Types.WITH_RANGE.keySet());
+        names.addAll(List.of("ring", "random-spots"));
+        return names;
+    }
+
     static Targeter playersWithin(double blocks) { return Types.WITH_RANGE.get("players-within").apply(blocks); }
 
     /** Everyone near the mob, except the mob itself. */

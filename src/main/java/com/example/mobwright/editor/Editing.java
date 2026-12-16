@@ -9,6 +9,7 @@ import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.npc.Dialog;
+import com.example.mobwright.skill.SkillParts;
 import com.example.mobwright.work.Buildings;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
@@ -17,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.yaml.snakeyaml.error.YAMLException;
 
+import java.util.TreeMap;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -41,10 +43,27 @@ public final class Editing {
         if (!mayEdit(player)) return;
         try {
             PacketDistributor.sendToPlayer(player, new EditorPayloads.Open(kind, id, kind.fileOf(id) == null ? "" : kind.fileOf(id),
-                    YamlText.write(Map.of(id, read(kind, id))), Mobs.factions().keySet().stream().sorted().toList()));
+                    YamlText.write(Map.of(id, read(kind, id))), Mobs.factions().keySet().stream().sorted().toList(), sharedSkills()));
         } catch (IOException | YAMLException e) {
             player.sendSystemMessage(Component.literal("Can't edit this " + kind.label() + ": " + e.getMessage()));
         }
+    }
+
+    /** The skills in the skills folder, and what each does. */
+    private static Map<String, String> sharedSkills() {
+        Map<String, String> skills = new LinkedHashMap<>();
+        Map<String, Map<String, Object>> files = new HashMap<>();
+        for (String id : new TreeMap<>(Mobs.skills()).keySet()) {
+            Map<String, Object> file = files.computeIfAbsent(Mobs.skills().get(id).file(), name -> {
+                try {
+                    return YamlText.read(Files.readString(Mobs.folder().resolve(name)));
+                } catch (IOException | YAMLException e) {
+                    return Map.of();
+                }
+            });
+            skills.put(id, SkillParts.describe(file.get(id)));
+        }
+        return skills;
     }
 
     /** What its file says now. */

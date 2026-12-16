@@ -10,6 +10,8 @@ import com.example.mobwright.mob.TestServer;
 import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.network.EditorPayloads.Action;
 import com.example.mobwright.npc.NpcEntity;
+import com.example.mobwright.skill.SkillParts;
+import com.example.mobwright.skill.SkillTestAccess;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.ServerOpListEntry;
@@ -32,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -98,6 +101,53 @@ class EditingTest {
     }
 
     @Test
+    void everythingTheSkillEditorOffersWorks() throws Exception {
+        assertEquals(com.example.mobwright.skill.Trigger.ids(com.example.mobwright.skill.Trigger.FOR_MOBS), List.copyOf(SkillParts.WHEN.keySet()));
+        assertEquals(com.example.mobwright.skill.Actions.names().stream().sorted().toList(), SkillParts.ACTIONS.keySet().stream().sorted().toList());
+        assertEquals(SkillTestAccess.targets(), List.copyOf(SkillParts.TARGETS.keySet()));
+
+        MobDraft draft = draft("imp");
+        for (String when : SkillParts.WHEN.keySet()) {
+            Map<String, Object> skill = draft.addSkill(when);
+            MobDraft.listOf(skill, "do").add(new java.util.LinkedHashMap<>(Map.of("heal", "1", "target", "self")));
+        }
+        for (String condition : SkillParts.IF.keySet()) {
+            Map<String, Object> skill = draft.addSkill("hurt");
+            MobDraft.conditionsOf(skill).put(condition, YamlText.readFlow(SkillParts.IF.get(condition).value()));
+            MobDraft.listOf(skill, "do").add(Map.of("sound", "entity.cow.ambient"));
+        }
+        for (String target : SkillParts.TARGETS.keySet()) {
+            Map<String, Object> skill = draft.addSkill("hurt");
+            skill.put("target", SkillParts.newTarget(target));
+            MobDraft.listOf(skill, "do").add(Map.of("sound", "entity.cow.ambient"));
+        }
+        Map<String, Object> skill = draft.addSkill("attack");
+        for (String action : SkillParts.ACTIONS.keySet()) {
+            String value = SkillParts.ACTIONS.get(action).value();
+            if (List.of("skill", "random-skill", "build", "animation", "cast-spell").contains(action)) continue; // need files of their own
+            MobDraft.listOf(skill, "do").add(Map.of(action, YamlText.readFlow(value)));
+        }
+        assertEquals(List.of(), write(draft, "imp"));
+        assertTrue(file().contains("    - when: timer\n      every: 5\n      do:\n"), file());
+    }
+
+    @Test
+    void valuesInOneLine() {
+        for (String text : List.of("5", "30%", "&cRun, {player}!", "Note: this is text", "id: slowness, seconds: 5", "[a, b]",
+                "particle: flame, hit: [damage: 4]", "text: '&cPhase two'", "players-within: 6, limit: 1")) {
+            Object value = YamlText.readFlow(text);
+            assertEquals(value, YamlText.readFlow(YamlText.flow(value)), text);
+        }
+        assertEquals("&cRun, {player}!", YamlText.readFlow("&cRun, {player}!"));
+        assertEquals(Map.of("id", "slowness", "seconds", "5"), YamlText.readFlow("id: slowness, seconds: 5"));
+        assertEquals("id: slowness, seconds: 5", YamlText.flow(YamlText.readFlow("id: slowness, seconds: 5")));
+        assertThrows(org.yaml.snakeyaml.error.YAMLException.class, () -> YamlText.readFlow("id: [slowness"));
+        for (SkillParts.Part part : List.of(SkillParts.ACTIONS, SkillParts.IF, SkillParts.TARGETS).stream().flatMap(map -> map.values().stream()).toList()) {
+            if (!part.value().isEmpty()) YamlText.readFlow(part.value());
+        }
+    }
+
+    @Test
     void savingWithoutChangesLeavesTheFileAlone() throws Exception {
         assertEquals(List.of(), write(draft("brute"), "brute"));
         assertEquals(MOBS, file());
@@ -111,7 +161,7 @@ class EditingTest {
             assertEquals(YamlText.read(examples).get(id), YamlText.read(draft.yaml()).get(id));
             assertEquals(examples, YamlText.replaceEntry(examples, id, draft.yaml()));
             draft.drops().forEach(drop -> MobDraft.dropText(drop, "item"));
-            draft.skills();
+            draft.skills().forEach(com.example.mobwright.skill.SkillParts::describe);
         }
     }
 
@@ -136,7 +186,7 @@ class EditingTest {
         draft.setDropText(0, "chance", "10%");
         draft.setDropText(1, "amount", "");
         draft.addDrop();
-        assertEquals(List.of("hurt: heal"), draft.skills());
+        assertEquals(List.of("hurt: heal"), draft.skills().stream().map(com.example.mobwright.skill.SkillParts::describe).toList());
 
         assertEquals(List.of(), write(draft, "brute"));
         String text = file();

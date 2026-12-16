@@ -65,7 +65,8 @@ final class HintPickerScreen extends Screen {
 
             private void choose() {
                 onChoose.accept(name);
-                onClose();
+                // Unless choosing opened another screen.
+                if (minecraft.screen == HintPickerScreen.this) onClose();
             }
 
             @Override

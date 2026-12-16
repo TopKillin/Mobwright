@@ -141,11 +141,22 @@ at any box to see what it's for. Empty boxes show in grey what it has now.
 | **Targets** | Its faction, and who it attacks |
 | **Drops** | XP, and what it drops |
 | **Boss** | The boss bar |
-| **Skills** | Only shows them. You write skills in the file |
+| **Skills** | What it does when something happens. See below |
 
 **Save** also changes the ones that are already in the world, except for their base. If something is wrong, the editor says
 what, and nothing is saved. If you change the file yourself, type `/mobwright reload` **before** you open the editor, or
 its **Save** puts back the old text.
+
+**Skills in the editor.** Press **Add skill** and choose when it happens. The skill editor has two tabs:
+
+- **When, if and who**: when it happens, whether only once, the cooldown in seconds, its target, and conditions
+  (**Add condition**). Every part has a list to choose from that says what it is; point at a box to see more.
+- **What it does**: the actions, from top to bottom. **Add action** picks one, **Use a shared skill** one from
+  `config/mobwright/skills`. Each line can have its own target, otherwise it uses the skill's. **^** moves a line up.
+
+The boxes take what you'd write in the file, without the outer `{ }`, like `id: slowness, seconds: 5`. A box turns red
+while it can't be read. Put text with `&` or a comma in quotes. **Done** goes back to the mob; press **Save** there.
+Parts the editor doesn't know show as "(see file)", and stay as they are.
 
 ### Mobs from other mods
 

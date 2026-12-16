@@ -4,6 +4,7 @@ import com.example.mobwright.mob.BossBar;
 import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.mob.MobDraft;
 import com.example.mobwright.network.EditorPayloads;
+import com.example.mobwright.skill.SkillParts;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
@@ -20,11 +21,13 @@ final class MobEditorScreen extends EditorScreen<MobDraft> {
 
     private final String file;
     private final List<String> factions;
+    private final Map<String, String> sharedSkills;
 
     MobEditorScreen(EditorPayloads.Open payload, ClientLevel level, @Nullable ManagerScreen back) {
         super(payload, new MobDraft(payload.id(), payload.yaml()), level, back);
         this.file = payload.file();
         this.factions = payload.factions();
+        this.sharedSkills = payload.skills();
     }
 
     @Override
@@ -200,18 +203,40 @@ final class MobEditorScreen extends EditorScreen<MobDraft> {
     }
 
     private void initSkills() {
-        List<String> skills = draft.skills();
-        int x = 8;
-        label("Skills are written in config/mobwright/" + file, x, TOP + 4);
-        label(skills.isEmpty() ? "This mob has no skills yet." : "It has these:", x, TOP + 18);
-        list(TOP + 34, skills.size(), (i, y) -> label(font.plainSubstrByWidth("- " + skills.get(i), width - 24), x + 4, y));
+        List<Object> skills = draft.skills();
+        int x = formX();
+        int w = formWidth();
+        smallButton("Add skill", x, TOP, 70, "Something it does when something happens", true, () -> {
+            Map<String, MobDraft.Hint> hints = new java.util.LinkedHashMap<>();
+            SkillParts.WHEN.forEach((name, part) -> hints.put(name, new MobDraft.Hint(part.value(), part.text())));
+            minecraft.setScreen(new HintPickerScreen(this, "When should it happen?", hints,
+                    when -> minecraft.setScreen(new SkillEditorScreen(this, draft.addSkill(when), sharedSkills))));
+        });
+        boolean scrolls = list(TOP + ROW + 2, skills.size(), (i, y) -> {
+            smallButton("^", x, y, 18, "Goes before the one above it", i > 0, () -> {
+                Collections.swap(skills, i, i - 1);
+                rebuildWidgets();
+            });
+            if (skills.get(i) instanceof Map<?, ?>) {
+                Map<String, Object> skill = MobDraft.mapOf(skills, i);
+                smallButton(font.plainSubstrByWidth(SkillParts.describe(skill), w - 50), x + 20, y, w - 40, "Click to change it", true,
+                        () -> minecraft.setScreen(new SkillEditorScreen(this, skill, sharedSkills)));
+            } else {
+                label("(see file)", x + 24, y + 6);
+            }
+            smallButton("x", x + w - 18, y, 18, "Remove this skill", true, () -> {
+                draft.removeSkill(i);
+                rebuildWidgets();
+            });
+        });
+        label(skills.isEmpty() ? "No skills yet" : scrolls ? "Scroll for more" : "Top to bottom", x + 76, TOP + 6);
+        label("In " + file, 8, TOP + 4);
     }
 
     @Override
     protected int belowPreview() {
         return switch (TABS.get(tab)) {
             case "Look" -> 24;
-            case "Skills" -> -1;
             default -> 0;
         };
     }

@@ -14,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 
 import java.util.List;
+import java.util.Map;
 
 /** The messages for the manager and the editors. "yaml" is one mob or NPC just like it's written in its file. */
 public final class EditorPayloads {
@@ -25,12 +26,18 @@ public final class EditorPayloads {
 
     // ------------------------------------------------------------------ editing one
 
-    /** Server to client: open the editor. Factions are the ones to choose from. */
-    public record Open(EntryKind kind, String id, String file, String yaml, List<String> factions) implements CustomPacketPayload {
+    /**
+     * Server to client: open the editor.
+     *
+     * @param factions the ones to choose from
+     * @param skills   the skills in the skills folder, and in short what each does
+     */
+    public record Open(EntryKind kind, String id, String file, String yaml, List<String> factions, Map<String, String> skills) implements CustomPacketPayload {
         public static final Type<Open> TYPE = EditorPayloads.type("editor_open");
         public static final StreamCodec<RegistryFriendlyByteBuf, Open> CODEC = StreamCodec.composite(
                 EntryKind.STREAM_CODEC, Open::kind, ByteBufCodecs.STRING_UTF8, Open::id, ByteBufCodecs.STRING_UTF8, Open::file, LONG_TEXT, Open::yaml,
-                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Open::factions, Open::new);
+                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Open::factions,
+                ByteBufCodecs.map(java.util.LinkedHashMap::new, ByteBufCodecs.STRING_UTF8, ByteBufCodecs.STRING_UTF8), Open::skills, Open::new);
 
         @Override
         public Type<Open> type() { return TYPE; }

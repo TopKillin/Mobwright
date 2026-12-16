@@ -74,11 +74,31 @@ final class EditorCheck {
                 new Step(5, () -> check.shot("99b-mob-boss")),
                 new Step(5, () -> npcs.press("Skills")),
                 new Step(5, () -> check.shot("99c-mob-skills")),
+                new Step(5, () -> npcs.press("Add skill")),
+                new Step(5, () -> check.shot("99c1-choose-when")),
+                new Step(5, () -> minecraft.screen.mouseClicked(60, 26 + 4 + 16 * 9 + 6, 0)), // timer
+                new Step(5, () -> {
+                    NpcCheck.expect(minecraft.screen != null && minecraft.screen.getTitle().getString().equals("Skill"), "the skill editor opens");
+                    npcs.press("Add action");
+                }),
+                new Step(5, () -> check.shot("99c2-choose-action")),
+                new Step(5, () -> minecraft.screen.mouseClicked(60, 26 + 4 + 16 * 2 + 6, 0)), // heal
+                new Step(5, () -> box(1).setValue("self")),
+                new Step(5, () -> npcs.press("Add action")),
+                new Step(5, () -> minecraft.screen.mouseClicked(60, 26 + 4 + 16 * 28 + 6, 0)), // particles, if it fits
+                new Step(5, () -> check.shot("99c3-skill-actions")),
+                new Step(5, () -> npcs.press("When, if and who")),
+                new Step(5, () -> npcs.press("Add condition")),
+                new Step(5, () -> minecraft.screen.mouseClicked(60, 26 + 4 + 16 * 1 + 6, 0)), // health-below
+                new Step(5, () -> check.shot("99c4-skill-when")),
+                new Step(5, () -> npcs.press("Done")),
+                new Step(5, () -> check.shot("99c5-mob-skills-after")),
                 new Step(5, () -> npcs.press("Save")),
                 new Step(20, () -> {
                     check.shot("99d-mob-saved");
                     String text = read("mobs/stone_brute.yml");
-                    NpcCheck.expect(text.contains("health: 25") && text.contains("- leap") && text.contains("skills:") && text.contains("emerald"), "it's saved: " + text);
+                    NpcCheck.expect(text.contains("health: 25") && text.contains("- leap") && text.contains("skills:") && text.contains("emerald")
+                            && text.contains("every: 5") && text.contains("health-below") && text.contains("heal: 5"), "it's saved: " + text);
                 }),
                 new Step(5, () -> npcs.press("Back")),
                 new Step(10, () -> {

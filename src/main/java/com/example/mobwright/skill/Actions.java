@@ -124,6 +124,13 @@ public final class Actions {
         TYPES.put("signal", new Type("name", Needs.NOTHING, Actions::signal));
     }
 
+    /** Everything that can be written under "do". */
+    public static List<String> names() {
+        List<String> names = new ArrayList<>(TYPES.keySet());
+        names.add("wait");
+        return names;
+    }
+
     private static void onMob(String name, String mainOption, Needs needs, MobReader reader) {
         TYPES.put(name, new Type(mainOption, needs, (options, lookup) -> {
             Action.OnMob action = reader.read(options, lookup);
