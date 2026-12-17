@@ -188,6 +188,7 @@ Only `base` is required.
 | `keep-normal-drops` | `true` gives the normal drops as well |
 | `boss-bar` | `true`, or the options below |
 | `faction` | Whose side it's on, see "Factions" |
+| `rank` | Its rank in its faction, 1 (a foot soldier, the default) to 5 (the leader). Mobwright doesn't use it; mods like Worldwright send higher ranks to bigger places |
 | `goals`, `targets`, `threat` | Its behaviour, see "Behaviour" |
 
 **Boss bar:** `boss-bar: { title: "&cThe Boss", color: red, segments: 10, range: 32, darken-sky: true }`. You can leave out
@@ -719,6 +720,7 @@ guard:
 | `wander` | How many blocks it walks around its place (0, it stands still) |
 | `can-be-hurt`, `health` | Normally nothing can hurt it (`false`, 20) |
 | `faction` | See "Factions" |
+| `rank` | The same as for mobs |
 | `role` | Its job, see below |
 | `dialog` | Pages, or just one line: `dialog: Nice weather today!` |
 

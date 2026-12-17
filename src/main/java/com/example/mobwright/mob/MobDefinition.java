@@ -43,6 +43,7 @@ import java.util.Map;
  * @param xp              null means "whatever this mob normally gives"
  * @param bossBar         null means no bar at the top of the screen
  * @param faction         whose side it's on, or null
+ * @param rank            its rank in its faction, 1 (a foot soldier) to 5 (the leader). Mods like Worldwright use it
  */
 public record MobDefinition(String id, String file, EntityType<?> base, @Nullable Component name, boolean showName,
                             Map<Holder<Attribute>, Double> attributes,
@@ -50,7 +51,7 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
                             ModelLook model, boolean despawn, boolean silent, boolean glowing, boolean baby,
                             boolean fireProof, List<Skill> skills, @Nullable DropTable drops, Rewards rewards,
                             boolean keepNormalDrops, @Nullable Range xp, @Nullable BossBar bossBar,
-                            @Nullable String faction, MobAi ai) {
+                            @Nullable String faction, int rank, MobAi ai) {
 
     /** Names used in the files for the common attributes. */
     private static final Map<String, Holder<Attribute>> STATS = new LinkedHashMap<>();
@@ -128,7 +129,7 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
                 // Listing your own drops replaces the normal ones, unless you ask for both.
                 node.bool("keep-normal-drops", drops == null),
                 node.has("xp") ? node.range("xp", 0, 0, 100000) : null, BossBar.parse(node),
-                lookup.faction(node), ai);
+                lookup.faction(node), node.integer("rank", 1, 1, 5), ai);
         node.finish();
         return base == null ? null : definition;
     }

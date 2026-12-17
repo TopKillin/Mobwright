@@ -30,12 +30,13 @@ import java.util.Map;
  * @param canBeHurt     false: only commands can remove it
  * @param faction       whose side it's on, or null
  * @param role          its job, or null
+ * @param rank          its rank in its faction, 1 (a foot soldier) to 5 (the leader). Mods like Worldwright use it
  */
 public record NpcDefinition(String id, String file, Component name, @Nullable Component title,
                             String skin, String playerSkin, boolean slim, ModelLook model, @Nullable EntityType<?> looksLike, double scale,
                             Map<EquipmentSlot, ItemStack> equipment, boolean lookAtPlayers, int wander,
                             boolean canBeHurt, double health, @Nullable Dialog dialog,
-                            @Nullable String faction, @Nullable Role role) {
+                            @Nullable String faction, @Nullable Role role, int rank) {
 
     /** Reads one NPC. Problems are noted on the node, and then the result must not be used. */
     @Nullable
@@ -61,7 +62,7 @@ public record NpcDefinition(String id, String file, Component name, @Nullable Co
                 node.number("scale", 1, 0.1, 10), equipment == null ? Map.of() : equipment,
                 node.bool("look-at-players", true), node.integer("wander", 0, 0, 64),
                 node.bool("can-be-hurt", false), node.number("health", 20, 1, 1024),
-                Dialog.parse(node.get("dialog"), lookup), lookup.faction(node), Role.parse(node.get("role"), lookup));
+                Dialog.parse(node.get("dialog"), lookup), lookup.faction(node), Role.parse(node.get("role"), lookup), node.integer("rank", 1, 1, 5));
         node.finish();
         return npc;
     }

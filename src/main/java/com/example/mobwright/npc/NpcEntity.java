@@ -153,6 +153,16 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     @Nullable
     public BlockPos home() { return home; }
 
+    /**
+     * Gives it a new place, as if it had been put there: it walks over (or appears there, if it's more than 32 blocks
+     * away) and stays near it from then on. For other mods, like Worldwright sending a guard to hold somewhere else.
+     */
+    public void setHome(BlockPos home) {
+        this.home = home.immutable();
+        NpcDefinition npc = definition();
+        if (npc != null && npc.role() instanceof Role.Guard guard) restrictTo(this.home, guard.range() + 4);
+    }
+
     /** Puts a new one in the world. Returns null if the game refused. */
     @Nullable
     public static NpcEntity place(ServerLevel level, NpcDefinition definition, Vec3 position, float yaw) {

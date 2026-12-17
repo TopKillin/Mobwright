@@ -49,7 +49,7 @@ public final class NpcDraft extends Draft {
     }
 
     private static final List<String> ORDER = List.of("name", "title", "skin", "player-skin", "slim", "model", "looks-like", "scale", "equipment",
-            "look-at-players", "wander", "can-be-hurt", "health", "faction", "role");
+            "look-at-players", "wander", "can-be-hurt", "health", "faction", "rank", "role");
 
     /** Its job, or empty. */
     private String role = "";

@@ -173,6 +173,7 @@ bandit_chief:
   health: 50
   damage: 4
   faction: bandits
+  rank: 3                     # a lieutenant: Worldwright sends it to bigger places
   threat: true
   equipment: { hand: iron_axe, head: chainmail_helmet }
   skills:

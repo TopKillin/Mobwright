@@ -139,6 +139,21 @@ class FactionAndRoleTest {
     // ------------------------------------------------------------------ factions
 
     @Test
+    void ranksAreReadForMobsAndNpcs() throws Exception {
+        assertEquals(1, Mobs.definitions().get("bandit").rank(), "without a rank: 1");
+        assertEquals(1, game.load("""
+                bandit: { base: zombie, faction: bandits, rank: 3 }
+                king: { base: zombie, faction: bandits, rank: 9 }
+                """).problems().size(), "rank 9 is too high");
+        assertEquals(3, Mobs.definitions().get("bandit").rank());
+        assertEquals(List.of(), game.load("bandit: { base: zombie, faction: bandits, rank: 3 }").problems());
+        assertEquals(List.of(), game.loadNpcs("""
+                captain: { faction: town, rank: 4, role: guard }
+                """).problems());
+        assertEquals(4, Mobs.npcs().get("captain").rank());
+    }
+
+    @Test
     void enemiesFightAndFriendsDont() {
         Mob bandit = spawn("bandit", SPOT, true);
         Mob militia = spawn("militia", SPOT.add(5, 0, 0), true);

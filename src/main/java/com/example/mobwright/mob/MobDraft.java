@@ -14,7 +14,7 @@ import java.util.Map;
 public final class MobDraft extends Draft {
     private static final List<String> ORDER = List.of("base", "name", "show-name", "model", "animations", "attach", "health", "damage", "armor",
             "speed", "knockback-resistance", "follow-range", "scale", "attributes", "equipment", "equipment-drop-chance", "baby", "glowing",
-            "silent", "fire-proof", "despawn", "faction", "threat", "goals", "targets", "boss-bar", "skills", "xp", "drops", "keep-normal-drops",
+            "silent", "fire-proof", "despawn", "faction", "rank", "threat", "goals", "targets", "boss-bar", "skills", "xp", "drops", "keep-normal-drops",
             "drops-for", "min-damage-share", "show-damage");
 
     /**
