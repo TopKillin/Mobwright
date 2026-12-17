@@ -13,7 +13,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -67,10 +69,13 @@ public final class NaturalSpawns {
         if (player.isSpectator() || !player.isAlive() || !level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)) return 0;
         String mob = SpawnerDefinition.pick(rule.mobs(), level.random);
         if (SpawnerTicker.wouldVanish(level, mob)) return 0;
+        EntityType<?> base = Mobs.baseOf(mob);
+        boolean hostile = base != null && base.getCategory() == MobCategory.MONSTER;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             BlockPos pos = randomSpot(level, player.blockPosition(), rule.where());
             if (pos == null || level.hasNearbyAlivePlayer(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, CLOSEST)) continue;
             if (rule.whyNot(level, pos, mob) != null || !fits(level, pos, Mobs.sizeOf(mob), rule.where() == SpawnRule.Place.WATER)) continue;
+            if (hostile && SpawnGuards.holdsBack(level, pos)) continue;
             return spawnGroup(level, rule, mob, Vec3.atBottomCenterOf(pos));
         }
         return 0;
