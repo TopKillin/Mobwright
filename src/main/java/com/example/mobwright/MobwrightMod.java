@@ -3,6 +3,7 @@ package com.example.mobwright;
 import com.example.mobwright.editor.Editing;
 import com.example.mobwright.editor.Manager;
 import com.example.mobwright.model.SharedFiles;
+import com.example.mobwright.network.AwarenessPayload;
 import com.example.mobwright.network.DialogPayloads;
 import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.network.FilePayloads;
@@ -75,10 +76,11 @@ public class MobwrightMod {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("8");
+        PayloadRegistrar registrar = event.registrar("9");
         registrar.playToClient(PlayAnimationPayload.TYPE, PlayAnimationPayload.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Show.TYPE, DialogPayloads.Show.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Close.TYPE, DialogPayloads.Close.CODEC, MobwrightMod::toClient);
+        registrar.playToClient(AwarenessPayload.TYPE, AwarenessPayload.CODEC, MobwrightMod::toClient);
         registrar.playToClient(EditorPayloads.Open.TYPE, EditorPayloads.Open.CODEC, MobwrightMod::toClient);
         registrar.playToClient(EditorPayloads.SaveResult.TYPE, EditorPayloads.SaveResult.CODEC, MobwrightMod::toClient);
         registrar.playToClient(FilePayloads.Files.TYPE, FilePayloads.Files.CODEC, MobwrightMod::toClient);

@@ -149,7 +149,7 @@ class MobLoaderTest {
         assertProblem("a:\n  base: zombie\n  helth: 20\n", 3, "mobs/test.yml line 3", "helth", "Did you mean 'health'?");
         assertProblem("a:\n  base: zombee\n", 2, "no mob called 'zombee'", "zombie");
         assertProblem("a:\n  base: zombie\n  equipment: { hand: iron_ax }\n", 3, "iron_axe");
-        assertProblem("a:\n  base: zombie\n  skills:\n    - when: hit\n      target: self\n      do:\n        - heal: 1\n", 4, "skills #1", "spawn, attack, hurt, death, kill, fight, calm, interact, signal, timer");
+        assertProblem("a:\n  base: zombie\n  skills:\n    - when: hit\n      target: self\n      do:\n        - heal: 1\n", 4, "skills #1", "spawn, attack, hurt, death, kill, fight, calm, alert, interact, signal, timer");
         assertProblem("a:\n  base: zombie\n  skills:\n    - when: hurt\n      target: self\n      do:\n        - heel: 1\n", 7, "do #1", "Did you mean 'heal'?");
         assertProblem("a:\n  base: zombie\n  skills:\n    - when: hurt\n      target: self\n      do:\n        - effect: { id: posion }\n", 7, "Did you mean 'poison'?");
         assertProblem("a:\n  base: zombie\n  skills:\n    - when: hurt\n      target: self\n      do:\n        - sound: entity.zombie.hrt\n", 7, "entity.zombie.hurt");

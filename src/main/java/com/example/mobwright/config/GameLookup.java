@@ -135,6 +135,11 @@ public final class GameLookup {
     /** Reads one or more biomes: {@code plains}, or {@code "#is_forest"} for a whole group of them. */
     public Predicate<Holder<Biome>> biomes(ConfigNode options, String key) { return several(options, key, Registries.BIOME, "biome"); }
 
+    /** Reads one or more structures: {@code village_plains}, or {@code "#village"} for a whole group of them. */
+    public Predicate<Holder<net.minecraft.world.level.levelgen.structure.Structure>> structures(ConfigNode options, String key) {
+        return several(options, key, Registries.STRUCTURE, "structure");
+    }
+
     /** Reads one or more blocks: {@code stone}, or {@code "#logs"} for a whole group of them. */
     public Predicate<BlockState> blocks(ConfigNode options, String key) {
         Predicate<Holder<Block>> wanted = several(options, key, Registries.BLOCK, "block");

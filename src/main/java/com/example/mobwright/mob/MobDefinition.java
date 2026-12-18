@@ -8,6 +8,7 @@ import com.example.mobwright.drop.DropTable;
 import com.example.mobwright.drop.Rewards;
 import com.example.mobwright.model.ModelLook;
 import com.example.mobwright.skill.Skill;
+import com.example.mobwright.stealth.Senses;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -51,10 +52,11 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
                             ModelLook model, boolean despawn, boolean silent, boolean glowing, boolean baby,
                             boolean fireProof, List<Skill> skills, @Nullable DropTable drops, Rewards rewards,
                             boolean keepNormalDrops, @Nullable Range xp, @Nullable BossBar bossBar,
-                            @Nullable String faction, int rank, MobAi ai) {
+                            @Nullable String faction, int rank, MobAi ai, MobLevels levels, Packs packs,
+                            @Nullable Senses senses) {
 
     /** Names used in the files for the common attributes. */
-    private static final Map<String, Holder<Attribute>> STATS = new LinkedHashMap<>();
+    static final Map<String, Holder<Attribute>> STATS = new LinkedHashMap<>();
 
     static {
         STATS.put("health", Attributes.MAX_HEALTH);
@@ -129,7 +131,8 @@ public record MobDefinition(String id, String file, EntityType<?> base, @Nullabl
                 // Listing your own drops replaces the normal ones, unless you ask for both.
                 node.bool("keep-normal-drops", drops == null),
                 node.has("xp") ? node.range("xp", 0, 0, 100000) : null, BossBar.parse(node),
-                lookup.faction(node), node.integer("rank", 1, 1, 5), ai);
+                lookup.faction(node), node.integer("rank", 1, 1, 5), ai, MobLevels.parse(node, name), Packs.parse(node, lookup),
+                Senses.parse(node));
         node.finish();
         return base == null ? null : definition;
     }

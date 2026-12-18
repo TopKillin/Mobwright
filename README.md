@@ -141,6 +141,7 @@ at any box to see what it's for. Empty boxes show in grey what it has now.
 | **Targets** | Its faction, and who it attacks |
 | **Drops** | XP, and what it drops |
 | **Boss** | The boss bar |
+| **Senses** | Stealth: how it sees and hears, see "Stealth" |
 | **Skills** | What it does when something happens. See below |
 
 **Save** also changes the ones that are already in the world, except for their base. If something is wrong, the editor says
@@ -190,6 +191,9 @@ Only `base` is required.
 | `faction` | Whose side it's on, see "Factions" |
 | `rank` | Its rank in its faction, 1 (a foot soldier, the default) to 5 (the leader). Mobwright doesn't use it; mods like Worldwright send higher ranks to bigger places |
 | `goals`, `targets`, `threat` | Its behaviour, see "Behaviour" |
+| `level`, `max-level`, `per-level`, `level-from`, `per-player` | How strong it gets, see "Levels and scaling" |
+| `rides`, `followers` | What it rides, and the pack that comes with it, see "Riders and packs" |
+| `senses` | It has to see or hear players before it attacks them, see "Stealth" |
 
 **Boss bar:** `boss-bar: { title: "&cThe Boss", color: red, segments: 10, range: 32, darken-sky: true }`. You can leave out
 any of them. The title is normally the mob's name. Colors are pink, blue, red, green, yellow, purple and white.
@@ -207,6 +211,7 @@ any of them. The title is normally the mob's name. Colors are pink, blue, red, g
 | `death` | It died |
 | `kill` | It killed something |
 | `fight`, `calm` | It started, or stopped, chasing someone |
+| `alert` | It spotted a player. Only for mobs with `senses`. `other` is the player |
 | `interact` | A player right-clicked it |
 | `signal` | Another mob sent a signal. Add `signal: charge` for the one called charge |
 | `timer` | Again and again. Add `every: 10` for every 10 seconds |
@@ -224,10 +229,12 @@ Add `once: true` to a skill that should happen only one time in the mob's life.
 | `sees-target: true`, `fighting: true` | Nothing is in the way; it's chasing someone |
 | `players-nearby: 10` | A player is within 10 blocks |
 | `minions-below: 3` | It has fewer than 3 living minions |
+| `level-above: 3`, `level-below: 5` | Its level, see "Levels and scaling". For a player: their XP level |
 | `phase: angry` | Or several: `[angry, furious]`. See "Boss phases" |
 | `has-effect: strength` | It has this potion effect |
 | `on-fire`, `in-water`, `raining`, `sneaking` | `true` or `false` |
 | `by-player: true` | It was a player who hit it, killed it, clicked it and so on |
+| `spotted: true` | A mob: it has spotted someone. A player: a mob with senses has spotted them. `false` for the opposite |
 | `biome: plains` | Or several, or a group like `"#is_forest"` |
 | `time: night` | Or `day` |
 | `not: { phase: angry }` | None of these is true |
@@ -279,7 +286,7 @@ A single action can have its own target, which then counts instead of the skill'
 | Throw up in the air | `launch: 0.6` | `strength` |
 | Potion effect | `effect: poison` | `id`, `seconds` (5), `level` (1), `particles` (true) |
 | Remove an effect | `remove-effect: poison` | `id`, or `all` |
-| Chat message | `message: "&cRun, {player}!"` | `text`. `{mob}` and `{player}` are filled in |
+| Chat message | `message: "&cRun, {player}!"` | `text`. `{mob}`, `{player}` and `{level}` are filled in |
 | Big text on the screen | `title: "&cPhase two"` | `text`, `subtitle`, `seconds` (3) |
 | Give items | `give: bread` | `item`, `amount` (1). Only for players |
 | Take items away | `take: stick` | `item`, `amount` (1). Only from players, and not in Creative |
@@ -292,6 +299,8 @@ A single action can have its own target, which then counts instead of the skill'
 | Change stats | `stats: { speed: 0.3 }` | `health`, `damage`, `armor`, `speed`... as in the mob file |
 | Change gear | `equip: { hand: iron_axe }` | `hand`, `offhand`, `head`, `chest`, `legs`, `feet` |
 | Make a mob disappear | `vanish: true` | `particles` (true). Without drops |
+| Hide from mobs | `hide: 5` | `seconds`. Mobs with senses can't see or hear the player; those who fought them search |
+| A noise there * | `noise: 1` | `loudness`. 1 is a broken block. Mobs with senses come to look, without suspecting anyone |
 | Shoot something * | | `projectile`, see below |
 | Jump there * | `leap: 1` | `strength`, `height` (0.4) |
 | Teleport there * | `teleport: behind` | `where`: `near`, `behind` or `at` |
@@ -348,6 +357,83 @@ ice_nova:
 ```
 
 Any mob can now use `- skill: ice_nova`. Shared skills can use other shared skills too.
+
+### Levels and scaling
+
+A mob can have a level. Each level above 1 adds to its stats, so the same goblin can be weak near home and tough far away.
+
+```yaml
+goblin:
+  base: zombie
+  name: "&7[{level}] &aGoblin"   # {level} shows its level
+  health: 20
+  damage: 3
+  level: 1-3                     # or just 2
+  max-level: 20
+  per-level:                     # added for each level above 1
+    health: 10%                  # a part of the 20 above, or a number like 2
+    damage: 0.5
+    xp: 20%                      # more XP
+    drops: 10%                   # more of its own drops
+  level-from:                    # the world raises the level
+    distance: 300                # +1 for every 300 blocks from the world's spawn point
+    depth: 20                    # +1 for every 20 blocks below sea level
+    days: 5                      # +1 for every 5 days the world has been played
+    difficulty: 1                # +1 on Normal, +2 on Hard
+```
+
+`per-level` takes `health`, `damage`, `armor`, `speed`, `knockback-resistance`, `follow-range`, `scale`, `xp` and `drops`.
+A spawner or spawn rule with `level: 5-8` decides the starting level instead of the mob's file; `level-from` still adds to it.
+
+**Bosses for groups:** `per-player: { health: 50%, damage: 10%, range: 32 }` adds this for each player more than one
+within `range` blocks when it spawns. Four players fighting the boss give it two and a half times its health.
+
+Skills can check the level with `if: { level-above: 3 }` or `level-below`, and messages can say `{level}`.
+
+### Riders and packs
+
+```yaml
+goblin_chief:
+  base: zombie
+  rides: goblin_wolf                       # one of yours or a normal mob
+  followers: { mob: goblin, amount: 2-4 }  # or mobs: { goblin: 3, goblin_archer: 1 }
+```
+
+`followers` also takes `radius` (3), how far from the leader they appear. Followers stay near their leader, walk back
+when they get more than 10 blocks away, and attack whoever the leader fights. A mount can have its own mount and
+followers can have their own followers, but only three deep. How a mob on a mount moves depends on the mount: a pig or
+spider walks by itself, as usual.
+
+### Stealth
+
+Normally a mob notices you whenever you're in its follow range. Give it `senses` and it has to see or hear you first:
+
+```yaml
+temple_guard:
+  base: vindicator
+  senses: true        # or with options:
+  # senses: { sight: 16, angle: 120, hearing: 12, notice: 1.5, search: 10, alarm: 12, sneak-attack: 2 }
+```
+
+| Option | Meaning |
+|---|---|
+| `sight` | How many blocks away it sees you in daylight (16) |
+| `angle` | How wide it looks, in degrees (120). 360 sees all around. Right next to it, it always notices you |
+| `hearing` | How far it hears a broken block (12). Steps are quieter, running is louder, sneaking is silent |
+| `notice` | Seconds until it spots you at the edge of its sight (1.5). Closer is faster |
+| `search` | Seconds it searches for you after losing you (10) |
+| `alarm` | Friends this many blocks away join in when it spots you (12): the same faction, the same pack, or the same kind of mob |
+| `sneak-attack` | Damage times this when you hit it before it spotted you (2). `1` for bosses that can't be surprised |
+
+What it sees gets less in the dark, when you sneak, when you're invisible, and when you stand in leaves or tall grass.
+
+- A **?** over its head means it saw or heard something. It grows and turns orange as it gets closer to spotting you.
+  It walks over to have a look.
+- A red **!** means it spotted you. It attacks, and tells its friends.
+- An orange **?** means it lost you and searches where it last saw you. After `search` seconds it gives up.
+- Arrows and snowballs that land somewhere make a noise there, so you can lure guards away.
+
+Make a smoke bomb item with `hide`, or a noise maker with `noise`. The **Senses** tab in the editor has the same options.
 
 ### Boss phases
 
@@ -478,6 +564,24 @@ goblin_camp:
 | `radius` | How far from the spawner they appear, in blocks (3) |
 | `players-within` | It only works while a player is this close (32) |
 | `time` | `night` or `day`. Leave it out for always |
+| `level` | The level of its mobs, like `5` or `3-6`. See "Levels and scaling" |
+| `leash` | How far its mobs may go, in blocks. Further away they stop chasing and walk back; much further, or stuck, they're put back |
+| `leash-heal` | `true` heals them fully while they're brought back, so they can't be dragged away and worn down |
+| `effects` | What players see and hear when mobs come, see below |
+
+A spawner can also have all the conditions of a spawn rule (see the table in the next part): `biomes`, `weather`,
+`light`, `moon`, `difficulty`, `min-days`, `structures`, `max-in-world` and so on. It waits while one isn't met.
+
+**Effects** work for spawners and spawn rules:
+
+```yaml
+  effects:
+    particles: portal             # or { id: portal, amount: 60 }
+    sound: entity.evoker.prepare_summon
+    message: "&5Something is coming through..."
+    message-range: 32             # who gets the message (32 blocks)
+    warning: 3                    # particles for 3 seconds first, then the mobs come
+```
 
 - The wait only counts while there's room for another mob. With `max-alive: 1` and `every: 600`, a boss comes back ten
   minutes **after it was killed**.
@@ -524,6 +628,12 @@ goblins_for_zombies:
 | `time`, `weather` | `night` or `day`; `rain` or `clear` |
 | `light` | From 0 to 15. Monsters need 0-7 if you don't write anything, other mobs don't care |
 | `distance-from-spawn` | At least this many blocks from the world's spawn point |
+| `moon` | One or more of `full`, `waning-gibbous`, `last-quarter`, `waning-crescent`, `new`, `waxing-crescent`, `first-quarter`, `waxing-gibbous` |
+| `difficulty` | One or more of `peaceful`, `easy`, `normal`, `hard` |
+| `min-days`, `max-days` | The day the game counts (F3 shows it as "Day"), starting at 0 |
+| `structures` | Only inside one: `village_plains`, or a group like `"#village"`. Also from other mods |
+| `max-in-world` | No more if there are already this many of these mobs in all loaded worlds together |
+| `level`, `effects` | The same as for spawners |
 
 Nothing is coming? Go to a place where it should work and type `/mobwright spawning`. It tells you what's wrong for each
 rule. New mobs never appear on Peaceful (if they're monsters) or when the game rule `doMobSpawning` is off.

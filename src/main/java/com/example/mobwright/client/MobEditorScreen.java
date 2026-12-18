@@ -17,7 +17,7 @@ import java.util.Map;
 
 /** The mob editor: everything about a mob except its skills, which are only listed. */
 final class MobEditorScreen extends EditorScreen<MobDraft> {
-    private static final List<String> TABS = List.of("Look", "Stats", "Gear", "Goals", "Targets", "Drops", "Boss", "Skills");
+    private static final List<String> TABS = List.of("Look", "Stats", "Gear", "Goals", "Targets", "Drops", "Boss", "Senses", "Skills");
 
     private final String file;
     private final List<String> factions;
@@ -50,6 +50,7 @@ final class MobEditorScreen extends EditorScreen<MobDraft> {
             }
             case "Drops" -> initDrops();
             case "Boss" -> initBossBar();
+            case "Senses" -> initSenses();
             default -> initSkills();
         }
     }
@@ -184,6 +185,25 @@ final class MobEditorScreen extends EditorScreen<MobDraft> {
             });
         });
         if (scrolls) label("scroll for more", x + 66, headerY + 6);
+    }
+
+    private void initSenses() {
+        flag(0, "Stealth", draft.hasSenses(), "Yes: it has to see or hear players before it attacks them, so they can sneak past", value -> {
+            draft.setSenses(value);
+            rebuildWidgets();
+        });
+        if (!draft.hasSenses()) return;
+        senseRow(1, "Sees", "sight", "16", "How many blocks away it sees a player in daylight. Less in the dark, sneaking or in tall grass");
+        senseRow(2, "Looks", "angle", "120", "How wide it looks, in degrees. 360 sees all around");
+        senseRow(3, "Hears", "hearing", "12", "How far it hears a broken block. Steps are quieter, sneaking is silent");
+        senseRow(4, "Notices in", "notice", "1.5", "Seconds until it spots someone at the edge of its sight. Closer is faster");
+        senseRow(5, "Searches", "search", "10", "Seconds it looks for someone it lost before it gives up");
+        senseRow(6, "Calls", "alarm", "12", "Friends this many blocks away come when it spots someone. 0 for none");
+        senseRow(7, "Sneak attack", "sneak-attack", "2", "Damage times this from someone it hasn't spotted. 1 for no extra");
+    }
+
+    private void senseRow(int row, String label, String key, String normally, String hint) {
+        textRow(row, label, draft.senseText(key), normally, hint, value -> draft.setSenseText(key, value));
     }
 
     private void initBossBar() {

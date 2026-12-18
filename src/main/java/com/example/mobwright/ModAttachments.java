@@ -34,6 +34,14 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<UUID>> MASTER = ATTACHMENT_TYPES.register("master",
             () -> AttachmentType.builder(() -> new UUID(0, 0)).serialize(UUIDUtil.CODEC).build());
 
+    /** On a mob that follows another one in its pack. Its leader is its master. Saved. */
+    public static final Supplier<AttachmentType<Boolean>> PACK = ATTACHMENT_TYPES.register("pack",
+            () -> AttachmentType.builder(() -> false).serialize(Codec.BOOL).build());
+
+    /** On a mob with senses: what it knows about the players around it. Not saved. */
+    public static final Supplier<AttachmentType<com.example.mobwright.stealth.Awareness>> AWARENESS = ATTACHMENT_TYPES.register("awareness",
+            () -> AttachmentType.builder(com.example.mobwright.stealth.Awareness::new).build());
+
     /** On a normal mob that the world just made by itself, until the spawn rules have had a look at it. */
     public static final Supplier<AttachmentType<Boolean>> NATURAL = ATTACHMENT_TYPES.register("natural",
             () -> AttachmentType.builder(() -> false).serialize(Codec.BOOL).build());

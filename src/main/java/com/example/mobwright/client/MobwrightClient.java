@@ -4,6 +4,7 @@ import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModAttachments;
 import com.example.mobwright.ModEntities;
 import com.example.mobwright.editor.EntryKind;
+import com.example.mobwright.network.AwarenessPayload;
 import com.example.mobwright.network.DialogPayloads;
 import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.network.FilePayloads;
@@ -45,10 +46,12 @@ public final class MobwrightClient {
         modEventBus.addListener(this::addModelFolder);
         modEventBus.addListener(this::onRenderersReady);
         NeoForge.EVENT_BUS.addListener(this::onRender);
+        NeoForge.EVENT_BUS.addListener(AwarenessMarks::render);
         modEventBus.addListener(MobwrightClient::addRenderers);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             ClientFiles.leave();
             LookPreviews.clear();
+            AwarenessMarks.clear();
         });
         MobwrightMod.clientHandler = this::receive;
         ClientFiles.start(this::forgetModels);
@@ -62,6 +65,7 @@ public final class MobwrightClient {
         Minecraft minecraft = Minecraft.getInstance();
         switch (payload) {
             case PlayAnimationPayload animation -> playAnimation(animation);
+            case AwarenessPayload awareness -> AwarenessMarks.receive(awareness);
             case FilePayloads.Files files -> ClientFiles.receive(files);
             case FilePayloads.Part part -> ClientFiles.receive(part);
             case DialogPayloads.Show page -> {

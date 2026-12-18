@@ -32,6 +32,7 @@ public final class SkillParts {
         WHEN.put("kill", new Part("It killed something", ""));
         WHEN.put("fight", new Part("It started chasing someone", ""));
         WHEN.put("calm", new Part("It stopped chasing", ""));
+        WHEN.put("alert", new Part("It spotted a player. Only for mobs with senses", ""));
         WHEN.put("interact", new Part("A player right-clicked it", ""));
         WHEN.put("signal", new Part("Another mob sent a signal with this name", "charge"));
         WHEN.put("timer", new Part("Again and again, every so many seconds", "5"));
@@ -46,12 +47,15 @@ public final class SkillParts {
         IF.put("fighting", new Part("It's chasing someone. true or false", "true"));
         IF.put("players-nearby", new Part("A player is within this many blocks", "10"));
         IF.put("minions-below", new Part("It has fewer living minions than this", "3"));
+        IF.put("level-above", new Part("Its level is above this", "3"));
+        IF.put("level-below", new Part("Its level is below this", "5"));
         IF.put("phase", new Part("It's in this phase. Or several: [angry, furious]", "angry"));
         IF.put("has-effect", new Part("It has this potion effect", "strength"));
         IF.put("on-fire", new Part("It burns. true or false", "true"));
         IF.put("in-water", new Part("It's in water. true or false", "true"));
         IF.put("raining", new Part("It rains. true or false", "true"));
         IF.put("sneaking", new Part("It sneaks. true or false", "true"));
+        IF.put("spotted", new Part("A mob: it has spotted someone. A player: a mob has spotted them", "false"));
         IF.put("by-player", new Part("A player hit it, killed it, clicked it...", "true"));
         IF.put("biome", new Part("It's in this biome, or a group like \"#is_forest\"", "plains"));
         IF.put("time", new Part("day or night", "night"));
@@ -87,7 +91,7 @@ public final class SkillParts {
         ACTIONS.put("launch", new Part("Throws it up in the air", "0.6"));
         ACTIONS.put("effect", new Part("A potion effect", "id: slowness, seconds: 5, level: 1"));
         ACTIONS.put("remove-effect", new Part("Takes away an effect, or all", "poison"));
-        ACTIONS.put("message", new Part("A chat message. {mob} and {player} are filled in", "&cRun, {player}!"));
+        ACTIONS.put("message", new Part("A chat message. {mob}, {player} and {level} are filled in", "&cRun, {player}!"));
         ACTIONS.put("title", new Part("Big text on the screen", "text: '&cPhase two', seconds: 3"));
         ACTIONS.put("give", new Part("Gives items to players", "item: bread, amount: 1"));
         ACTIONS.put("take", new Part("Takes items from players, not in Creative", "item: stick, amount: 1"));
@@ -114,6 +118,8 @@ public final class SkillParts {
         ACTIONS.put("animation", new Part("Plays an animation of its Blockbench model", "attack"));
         ACTIONS.put("phase", new Part("Goes to another phase", "angry"));
         ACTIONS.put("signal", new Part("Sends a signal to mobs nearby", "charge"));
+        ACTIONS.put("noise", new Part("A noise there. Mobs with senses come to look. 1 is a broken block", "1"));
+        ACTIONS.put("hide", new Part("Mobs can't see or hear a player for this many seconds", "5"));
         ACTIONS.put("wait", new Part("Waits this many seconds before the next line", "1"));
     }
 
@@ -122,6 +128,7 @@ public final class SkillParts {
     public static String usualTarget(String when) {
         return switch (when) {
             case "attack", "fight" -> "target";
+            case "alert" -> "other";
             case "hurt", "death" -> "attacker";
             case "kill", "interact", "signal" -> "other";
             default -> null;

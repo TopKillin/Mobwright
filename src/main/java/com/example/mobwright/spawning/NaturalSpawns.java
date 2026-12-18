@@ -74,7 +74,7 @@ public final class NaturalSpawns {
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             BlockPos pos = randomSpot(level, player.blockPosition(), rule.where());
             if (pos == null || level.hasNearbyAlivePlayer(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, CLOSEST)) continue;
-            if (rule.whyNot(level, pos, mob) != null || !fits(level, pos, Mobs.sizeOf(mob), rule.where() == SpawnRule.Place.WATER)) continue;
+            if (rule.whyNot(level, pos, mob) != null || !fits(level, pos, Mobs.sizeOf(mob), rule.where() == SpawnConditions.Place.WATER)) continue;
             if (hostile && SpawnGuards.holdsBack(level, pos)) continue;
             return spawnGroup(level, rule, mob, Vec3.atBottomCenterOf(pos));
         }
@@ -84,18 +84,26 @@ public final class NaturalSpawns {
     private static int spawnGroup(ServerLevel level, SpawnRule rule, String first, Vec3 center) {
         int nearby = rule.mobs().stream().map(SpawnerDefinition.Choice::mob).distinct().mapToInt(id -> Mobs.countNearby(level, id, center, NEARBY)).sum();
         int amount = Math.min(rule.group().roll(level.random), rule.maxNearby() - nearby);
-        int spawned = 0;
+        List<String> mobs = new ArrayList<>();
+        List<Vec3> spots = new ArrayList<>();
         for (int i = 0; i < amount; i++) {
             String mob = i == 0 ? first : SpawnerDefinition.pick(rule.mobs(), level.random);
             if (SpawnerTicker.wouldVanish(level, mob)) continue;
-            Vec3 spot = i == 0 || rule.where() == SpawnRule.Place.WATER ? center : Mobs.findRoom(level, center, 4, Mobs.sizeOf(mob));
-            if (Mobs.spawnAny(level, mob, spot, level.random.nextFloat() * 360) != null) spawned++;
+            mobs.add(mob);
+            spots.add(i == 0 || rule.where() == SpawnConditions.Place.WATER ? center : Mobs.findRoom(level, center, 4, Mobs.sizeOf(mob)));
         }
-        return spawned;
+        int[] spawned = new int[1];
+        rule.effects().spawn(level, spots, () -> {
+            for (int i = 0; i < mobs.size(); i++) {
+                if (Mobs.spawnAny(level, mobs.get(i), spots.get(i), level.random.nextFloat() * 360, rule.level()) != null) spawned[0]++;
+            }
+        });
+        // With a warning they come later. Then the number counts as what's on its way.
+        return rule.effects().warning() > 0 ? mobs.size() : spawned[0];
     }
 
     @Nullable
-    private static BlockPos randomSpot(ServerLevel level, BlockPos around, SpawnRule.Place where) {
+    private static BlockPos randomSpot(ServerLevel level, BlockPos around, SpawnConditions.Place where) {
         RandomSource random = level.random;
         double angle = random.nextDouble() * Math.PI * 2;
         double distance = CLOSEST + random.nextDouble() * (FARTHEST - CLOSEST);
@@ -112,7 +120,7 @@ public final class NaturalSpawns {
             case WATER -> false;
         };
         if (onTop) return new BlockPos(x, top, z);
-        if (where == SpawnRule.Place.WATER) {
+        if (where == SpawnConditions.Place.WATER) {
             int bottom = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
             int surface = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
             return surface <= bottom ? null : new BlockPos(x, bottom + random.nextInt(surface - bottom), z);
@@ -169,7 +177,7 @@ public final class NaturalSpawns {
             if (!rule.replaces().contains(mob.getType()) || level.random.nextDouble() >= rule.chance()) continue;
             String instead = SpawnerDefinition.pick(rule.mobs(), level.random);
             if (SpawnerTicker.wouldVanish(level, instead) || rule.whyNot(level, mob.blockPosition(), instead) != null) continue;
-            if (Mobs.spawnAny(level, instead, mob.position(), mob.getYRot()) != null) mob.discard();
+            if (Mobs.spawnAny(level, instead, mob.position(), mob.getYRot(), rule.level()) != null) mob.discard();
             return;
         }
     }

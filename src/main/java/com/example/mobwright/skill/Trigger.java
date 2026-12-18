@@ -20,6 +20,8 @@ public enum Trigger {
     FIGHT,
     /** The mob stopped chasing. */
     CALM,
+    /** A mob with senses spotted a player. */
+    ALERT,
     /** A player right-clicked it. */
     INTERACT,
     /** Another mob sent it a signal. */

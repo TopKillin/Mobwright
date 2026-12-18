@@ -66,6 +66,14 @@ public interface Condition {
             int amount = node.integer("minions-below", 1, 1, 1000);
             conditions.add(context -> Minions.of(context.user()).size() < amount);
         }
+        if (node.has("level-above")) {
+            int level = node.integer("level-above", 1, 0, 100000);
+            conditions.add(context -> levelOf(context.user()) > level);
+        }
+        if (node.has("level-below")) {
+            int level = node.integer("level-below", 1, 1, 100000);
+            conditions.add(context -> levelOf(context.user()) < level);
+        }
         if (node.has("phase")) {
             List<String> phases = new ArrayList<>();
             for (ConfigNode phase : node.items("phase")) phases.add(phase.asText());
@@ -87,6 +95,7 @@ public interface Condition {
         flag(node, "in-water", conditions, context -> context.user().isInWater());
         flag(node, "raining", conditions, context -> context.level().isRaining());
         flag(node, "sneaking", conditions, context -> context.user().isCrouching());
+        flag(node, "spotted", conditions, context -> com.example.mobwright.stealth.Stealth.isSpotted(context.user()));
         flag(node, "by-player", conditions, context -> context.other() instanceof Player);
         if (node.has("biome")) {
             Predicate<Holder<Biome>> biomes = lookup.biomes(node, "biome");
@@ -116,6 +125,13 @@ public interface Condition {
         if (!node.has(key)) return;
         boolean wanted = node.bool(key, true);
         conditions.add(context -> condition.test(context) == wanted);
+    }
+
+    /** A player's is their XP level. */
+    static int levelOf(LivingEntity user) {
+        if (user instanceof net.minecraft.world.entity.player.Player player) return player.experienceLevel;
+        MobData data = Mobs.dataOf(user);
+        return data == null ? 1 : data.level();
     }
 
     private static double health(LivingEntity entity, ConfigNode.Amount amount) {

@@ -27,7 +27,9 @@ public final class MobData {
             Codec.STRING.fieldOf("id").forGetter(MobData::id),
             Codec.STRING.optionalFieldOf("phase", FIRST_PHASE).forGetter(MobData::phase),
             Codec.STRING.listOf().optionalFieldOf("used", List.of()).forGetter(data -> List.copyOf(data.used)),
-            BlockPos.CODEC.optionalFieldOf("home").forGetter(data -> Optional.ofNullable(data.home))
+            BlockPos.CODEC.optionalFieldOf("home").forGetter(data -> Optional.ofNullable(data.home)),
+            Codec.INT.optionalFieldOf("level", 1).forGetter(MobData::level),
+            Codec.INT.optionalFieldOf("players", 0).forGetter(MobData::extraPlayers)
     ).apply(instance, MobData::new));
     /** Older worlds only have the id. */
     public static final Codec<MobData> CODEC = Codec.withAlternative(FULL, Codec.STRING, MobData::new);
@@ -43,16 +45,32 @@ public final class MobData {
     /** Until players have had a moment to notice it. Not saved. */
     private boolean justSpawned;
 
-    public MobData(String id) { this(id, FIRST_PHASE, List.of(), Optional.empty()); }
+    /** Its level, 1 if its file doesn't use levels. */
+    private int level;
+    /** How many players more than one were near when it spawned. */
+    private int extraPlayers;
 
-    private MobData(String id, String phase, List<String> used, Optional<BlockPos> home) {
+    public MobData(String id) { this(id, FIRST_PHASE, List.of(), Optional.empty(), 1, 0); }
+
+    private MobData(String id, String phase, List<String> used, Optional<BlockPos> home, int level, int extraPlayers) {
         this.id = id;
+        this.level = Math.max(1, level);
+        this.extraPlayers = Math.max(0, extraPlayers);
         this.phase = phase;
         this.used = new HashSet<>(used);
         this.home = home.orElse(null);
     }
 
     public String id() { return id; }
+
+    public int level() { return level; }
+
+    public int extraPlayers() { return extraPlayers; }
+
+    void setLevel(int level, int extraPlayers) {
+        this.level = Math.max(1, level);
+        this.extraPlayers = Math.max(0, extraPlayers);
+    }
 
     boolean isJustSpawned() { return justSpawned; }
     void setJustSpawned(boolean justSpawned) { this.justSpawned = justSpawned; }

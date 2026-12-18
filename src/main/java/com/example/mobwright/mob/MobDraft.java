@@ -15,7 +15,7 @@ public final class MobDraft extends Draft {
     private static final List<String> ORDER = List.of("base", "name", "show-name", "model", "animations", "attach", "health", "damage", "armor",
             "speed", "knockback-resistance", "follow-range", "scale", "attributes", "equipment", "equipment-drop-chance", "baby", "glowing",
             "silent", "fire-proof", "despawn", "faction", "rank", "threat", "goals", "targets", "boss-bar", "skills", "xp", "drops", "keep-normal-drops",
-            "drops-for", "min-damage-share", "show-damage");
+            "drops-for", "min-damage-share", "show-damage", "level", "max-level", "per-level", "level-from", "per-player", "rides", "followers", "senses");
 
     /**
      * Explains one goal or target in the editor.
@@ -56,11 +56,14 @@ public final class MobDraft extends Draft {
 
     /** The boss bar's options while it's switched off, so switching it on again doesn't lose them. */
     private Map<String, Object> barOptions;
+    /** The same for the senses. */
+    private Map<String, Object> senseOptions;
     @Nullable private Object share;
 
     public MobDraft(String id, String yaml) {
         super(id, yaml);
         barOptions = mapOrEmpty(options.get("boss-bar"));
+        senseOptions = mapOrEmpty(options.get("senses"));
     }
 
     @Override
@@ -85,6 +88,22 @@ public final class MobDraft extends Draft {
     public void setBarText(String key, String value) {
         put(barOptions, key, value);
         if (hasBossBar()) setBossBar(true);
+    }
+
+    // ------------------------------------------------------------------ senses
+
+    public boolean hasSenses() { return options.get("senses") instanceof Map || flag("senses", false); }
+
+    public void setSenses(boolean wanted) {
+        if (!wanted) options.remove("senses");
+        else options.put("senses", senseOptions.isEmpty() ? "true" : senseOptions);
+    }
+
+    public String senseText(String key) { return textOf(senseOptions.get(key)); }
+
+    public void setSenseText(String key, String value) {
+        put(senseOptions, key, value);
+        if (hasSenses()) setSenses(true);
     }
 
     // ------------------------------------------------------------------ goals and targets

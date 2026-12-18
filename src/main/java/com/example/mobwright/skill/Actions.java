@@ -15,6 +15,7 @@ import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.mob.Threat;
 import com.example.mobwright.model.Bones;
 import com.example.mobwright.network.PlayAnimationPayload;
+import com.example.mobwright.stealth.Stealth;
 import com.example.mobwright.work.BuildTask;
 import com.example.mobwright.work.TaskBoard;
 import net.minecraft.commands.CommandSourceStack;
@@ -106,6 +107,7 @@ public final class Actions {
         onMob("stats", "stats", Needs.TARGET_OR_SELF, Actions::stats);
         onMob("equip", "equip", Needs.TARGET_OR_SELF, Actions::equip);
         onMob("vanish", "particles", Needs.TARGET_OR_SELF, Actions::vanish);
+        onMob("hide", "seconds", Needs.TARGET_OR_SELF, Actions::hide);
         // Also for places.
         TYPES.put("projectile", new Type("particle", Needs.TARGET_OR_SELF, Actions::projectile));
         TYPES.put("leap", new Type("strength", Needs.TARGET, Actions::leap));
@@ -117,6 +119,7 @@ public final class Actions {
         TYPES.put("lightning", new Type("damage", Needs.TARGET_OR_SELF, Actions::lightning));
         TYPES.put("skill", new Type("id", Needs.TARGET_OR_SELF, Actions::skill));
         TYPES.put("random-skill", new Type("ids", Needs.TARGET_OR_SELF, Actions::randomSkill));
+        TYPES.put("noise", new Type("loudness", Needs.TARGET_OR_SELF, Actions::noise));
         TYPES.put("build", new Type("building", Needs.TARGET_OR_SELF, Actions::build));
         // About the mob itself.
         TYPES.put("animation", new Type("name", Needs.NOTHING, Actions::animation));
@@ -260,7 +263,8 @@ public final class Actions {
             if (target instanceof Player player) {
                 player.sendSystemMessage(TextColors.parse(text
                         .replace("{player}", player.getGameProfile().getName())
-                        .replace("{mob}", context.user().getDisplayName().getString())));
+                        .replace("{mob}", context.user().getDisplayName().getString())
+                        .replace("{level}", String.valueOf(Condition.levelOf(context.user())))));
             }
         };
     }
@@ -461,6 +465,20 @@ public final class Actions {
         Auras.Kind kind = new Auras.Kind(ticks, every, parseSteps(options, "do", lookup, true), parseSteps(options, "end", lookup, true));
         if (kind.steps().isEmpty() && kind.end().isEmpty()) options.error("this aura does nothing. Add actions under 'do:'");
         return (context, target) -> Auras.start(context, kind, target);
+    }
+
+    /** A smoke bomb: mobs with senses lose a player. */
+    private static Action.OnMob hide(ConfigNode options, GameLookup lookup) {
+        int ticks = Skill.ticks(options.requiredNumber("seconds", 0.05, 3600));
+        return (context, target) -> {
+            if (target instanceof Player player) Stealth.hide(player, ticks);
+        };
+    }
+
+    /** A distraction. It doesn't make anyone suspicious of whoever made it. */
+    private static Action noise(ConfigNode options, GameLookup lookup) {
+        double loudness = options.requiredNumber("loudness", 0.05, 10);
+        return (context, target) -> Stealth.noise(context.level(), target.position(), loudness, null);
     }
 
     private static Action.OnMob invulnerable(ConfigNode options, GameLookup lookup) {

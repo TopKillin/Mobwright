@@ -2,6 +2,7 @@ package com.example.mobwright.mob;
 
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModAttachments;
+import com.example.mobwright.config.Range;
 import com.example.mobwright.drop.DropTable;
 import com.example.mobwright.faction.Faction;
 import com.example.mobwright.item.ItemDefinition;
@@ -15,10 +16,12 @@ import com.example.mobwright.skill.SkillRunner;
 import com.example.mobwright.skill.Trigger;
 import com.example.mobwright.spawner.SpawnerDefinition;
 import com.example.mobwright.spawning.SpawnRule;
+import com.example.mobwright.stealth.Stealth;
 import com.example.mobwright.work.Buildings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -152,6 +155,8 @@ public final class Mobs {
         if (data != null) data.home(mob);
         MobDefinition definition = definitionOf(mob);
         if (definition != null) definition.ai().apply(mob);
+        Packs.addGoals(mob);
+        Stealth.addGoals(mob);
     }
 
     /** Tells players' games which model to show. They don't have the mob files, only the model files. */
@@ -166,9 +171,23 @@ public final class Mobs {
 
     /** Spawns a custom mob, or an ordinary one if no custom mob has this id. Returns null if neither exists. */
     @Nullable
-    public static Mob spawnAny(ServerLevel level, String id, Vec3 position, float yaw) {
+    public static Mob spawnAny(ServerLevel level, String id, Vec3 position, float yaw) { return spawnAny(level, id, position, yaw, null); }
+
+    /**
+     * The same, with the level a spawner or spawn rule wants.
+     *
+     * @param forcedLevel null to let the mob's file decide
+     */
+    @Nullable
+    public static Mob spawnAny(ServerLevel level, String id, Vec3 position, float yaw, @Nullable Range forcedLevel) {
+        return spawnAny(level, id, position, yaw, forcedLevel, 0);
+    }
+
+    /** @param depth how many mobs deep this is in mounts and followers */
+    @Nullable
+    static Mob spawnAny(ServerLevel level, String id, Vec3 position, float yaw, @Nullable Range forcedLevel, int depth) {
         MobDefinition definition = definitions().get(id);
-        if (definition != null) return spawn(level, definition, position, yaw);
+        if (definition != null) return spawn(level, definition, position, yaw, forcedLevel, depth);
         EntityType<?> type = baseOf(id);
         Mob mob = type == null ? null : create(level, type, position, yaw);
         if (mob != null) level.addFreshEntityWithPassengers(mob);
@@ -196,6 +215,11 @@ public final class Mobs {
     /** Returns null if the game refused to create it. */
     @Nullable
     public static Mob spawn(ServerLevel level, MobDefinition definition, Vec3 position, float yaw) {
+        return spawn(level, definition, position, yaw, null, 0);
+    }
+
+    @Nullable
+    private static Mob spawn(ServerLevel level, MobDefinition definition, Vec3 position, float yaw, @Nullable Range forcedLevel, int depth) {
         Mob mob = create(level, definition.base(), position, yaw);
         if (mob == null) return null;
         // Some mobs are born with a rider. Ours come exactly as described.
@@ -204,11 +228,14 @@ public final class Mobs {
 
         MobData data = new MobData(definition.id());
         data.setJustSpawned(true);
+        BlockPos at = BlockPos.containing(position);
+        data.setLevel(definition.levels().roll(level, at, forcedLevel), definition.levels().extraPlayers(level, at));
         mob.setData(ModAttachments.MOB, data);
         updateModel(mob);
         setStats(mob, definition);
         mob.setHealth(mob.getMaxHealth());
         if (!level.addFreshEntity(mob)) return null;
+        definition.packs().spawnFor(level, mob, forcedLevel, depth);
         SkillRunner.fire(mob, Trigger.SPAWN, null);
         return mob;
     }
@@ -216,9 +243,18 @@ public final class Mobs {
     /** Everything a mob gets only once, when it's made. Later the game may change it, for example when it's hurt or loses a sword. */
     private static void setStats(Mob mob, MobDefinition definition) {
         mob.setBaby(definition.baby());
-        definition.attributes().forEach((attribute, value) -> setAttribute(mob, attribute, value));
+        MobData data = dataOf(mob);
+        int level = data == null ? 1 : data.level();
+        int players = data == null ? 0 : data.extraPlayers();
+        MobLevels levels = definition.levels();
+        definition.attributes().forEach((attribute, value) -> setAttribute(mob, attribute, levels.stat(attribute, value, level, players)));
+        for (Holder<Attribute> attribute : levels.stats()) {
+            if (definition.attributes().containsKey(attribute) || mob.getAttribute(attribute) == null) continue;
+            setAttribute(mob, attribute, levels.stat(attribute, MobDefinition.normalValue(mob.getType(), attribute), level, players));
+        }
         if (definition.name() != null) {
-            mob.setCustomName(definition.name());
+            Component name = levels.nameFor(level);
+            mob.setCustomName(name != null ? name : definition.name());
             mob.setCustomNameVisible(definition.showName());
         }
         if (definition.equipment() != null) {
@@ -248,9 +284,12 @@ public final class Mobs {
                 if (!(entity instanceof Mob mob) || !is(mob, id)) continue;
                 float health = mob.getHealth() / mob.getMaxHealth();
                 if (before != null) {
-                    for (Holder<Attribute> attribute : before.attributes().keySet()) {
+                    java.util.Set<Holder<Attribute>> changed = new java.util.LinkedHashSet<>(before.attributes().keySet());
+                    changed.addAll(before.levels().stats());
+                    for (Holder<Attribute> attribute : changed) {
                         // No longer in the file, so it gets the normal value again.
-                        AttributeInstance instance = now.attributes().containsKey(attribute) ? null : mob.getAttribute(attribute);
+                        boolean stillSet = now.attributes().containsKey(attribute) || now.levels().stats().contains(attribute);
+                        AttributeInstance instance = stillSet ? null : mob.getAttribute(attribute);
                         if (instance != null) instance.setBaseValue(MobDefinition.normalValue(mob.getType(), attribute));
                     }
                     if (before.name() != null && now.name() == null) mob.setCustomName(null);

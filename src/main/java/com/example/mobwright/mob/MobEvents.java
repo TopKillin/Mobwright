@@ -13,6 +13,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
 import net.neoforged.bus.api.EventPriority;
@@ -31,6 +33,8 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
+import java.util.ArrayList;
+import java.util.List;
 import javax.annotation.Nullable;
 
 /** Listens to what happens in the game and passes it on to the custom mobs. */
@@ -65,9 +69,9 @@ public final class MobEvents {
 
     @SubscribeEvent
     static void onJoinLevel(EntityJoinLevelEvent event) {
-        if (!event.getLevel().isClientSide && event.getEntity() instanceof Mob mob && Mobs.dataOf(mob) != null) {
-            Mobs.prepare(mob);
-        }
+        if (event.getLevel().isClientSide || !(event.getEntity() instanceof Mob mob)) return;
+        if (Mobs.dataOf(mob) != null) Mobs.prepare(mob);
+        else Packs.addGoals(mob);
     }
 
     // ------------------------------------------------------------------ skills
@@ -148,7 +152,22 @@ public final class MobEvents {
         MobDefinition definition = Mobs.definitionOf(mob);
         if (definition == null || definition.drops() == null) return;
         if (!mob.level().getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)) return;
-        definition.rewards().drop(mob, definition.drops(), killerOf(mob, event.getSource()), event.getDrops());
+        List<ItemEntity> ours = new ArrayList<>();
+        definition.rewards().drop(mob, definition.drops(), killerOf(mob, event.getSource()), ours);
+        double more = definition.levels().drops() * (Mobs.dataOf(mob).level() - 1);
+        for (ItemEntity item : ours) {
+            event.getDrops().add(item);
+            ItemStack stack = item.getItem();
+            double wanted = stack.getCount() * (1 + more);
+            int extra = (int) wanted - stack.getCount() + (mob.getRandom().nextDouble() < wanted - (int) wanted ? 1 : 0);
+            // More than fits in one stack lands as several.
+            for (int room; extra > 0; extra -= room) {
+                room = Math.min(extra, stack.getMaxStackSize());
+                ItemEntity copy = item.copy();
+                copy.setItem(stack.copyWithCount(room));
+                event.getDrops().add(copy);
+            }
+        }
     }
 
     /** The game only calls this when a player was involved in the kill, same as for normal mobs. */
@@ -156,9 +175,9 @@ public final class MobEvents {
     static void onExperience(LivingExperienceDropEvent event) {
         if (!(event.getEntity() instanceof Mob mob)) return;
         MobDefinition definition = Mobs.definitionOf(mob);
-        if (definition != null && definition.xp() != null) {
-            event.setDroppedExperience(definition.xp().roll(mob.getRandom()));
-        }
+        if (definition == null) return;
+        int xp = definition.xp() != null ? definition.xp().roll(mob.getRandom()) : event.getDroppedExperience();
+        event.setDroppedExperience(definition.levels().xp(xp, Mobs.dataOf(mob).level()));
     }
 
     // ------------------------------------------------------------------ staying itself

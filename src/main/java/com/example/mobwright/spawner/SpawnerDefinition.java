@@ -4,6 +4,8 @@ import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Range;
 import com.example.mobwright.config.Suggest;
+import com.example.mobwright.spawning.SpawnConditions;
+import com.example.mobwright.spawning.SpawnEffects;
 import net.minecraft.util.RandomSource;
 
 import javax.annotation.Nullable;
@@ -18,10 +20,14 @@ import java.util.List;
  * @param maxAlive      how many of its mobs can be alive at once
  * @param radius        how far from the spawner they appear
  * @param playersWithin a player has to be this close for anything to happen
- * @param night         TRUE for only at night, FALSE for only by day, null for always
+ * @param conditions    where and when it works. Light only counts if the file says so
+ * @param level         the level its mobs get instead of their own, or null
+ * @param leash         how far its mobs may go before they're brought back. 0 for as far as they like
+ * @param leashHeal     whether they heal fully when they're brought back
  */
 public record SpawnerDefinition(String id, String file, List<Choice> mobs, int every, Range amount, int maxAlive,
-                                double radius, double playersWithin, @Nullable Boolean night) {
+                                double radius, double playersWithin, SpawnConditions conditions, @Nullable Range level,
+                                SpawnEffects effects, double leash, boolean leashHeal) {
 
     public record Choice(String mob, double weight) {}
 
@@ -82,7 +88,11 @@ public record SpawnerDefinition(String id, String file, List<Choice> mobs, int e
         int every = (int) Math.round(node.number("every", 30, 0.5, 604800) * 20);
         SpawnerDefinition definition = new SpawnerDefinition(id, node.file(), mobs, every,
                 node.range("amount", 1, 1, 50), node.integer("max-alive", 1, 1, 200),
-                node.number("radius", 3, 0, 32), node.number("players-within", 32, 1, 128), parseNight(node));
+                node.number("radius", 3, 0, 32), node.number("players-within", 32, 1, 128), SpawnConditions.parse(node, lookup, mobs),
+                node.has("level") ? node.range("level", 1, 1, 1000) : null, SpawnEffects.parse(node, lookup),
+                node.number("leash", 0, 0, 512), node.bool("leash-heal", false));
+        if (node.has("where")) node.get("where").warn("'where' is only for spawn rules. A spawner's mobs appear around it");
+        if (definition.leash() > 0 && definition.leash() < definition.radius()) node.get("leash").error("the leash is shorter than the radius");
         node.finish();
         return definition;
     }
