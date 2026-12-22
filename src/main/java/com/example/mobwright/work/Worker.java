@@ -64,10 +64,14 @@ public final class Worker {
 
     int range() { return job().range(); }
 
+    /** True while it's walking to some work or doing it. */
+    public boolean isBusy() { return BUSY.containsKey(npc); }
+
     /** What it says when you ask how the work is going. */
     public String status() { return status; }
 
-    void say(String status) { this.status = status; }
+    /** Changes what it answers when asked how the work is going. Also for mods that steer it. */
+    public void say(String status) { this.status = status; }
 
     boolean isWorkTime() {
         Boolean night = job().night();

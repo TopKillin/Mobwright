@@ -84,7 +84,8 @@ public final class Mobs {
         return reload(server, folder);
     }
 
-    static MobLoader.Result reload(MinecraftServer server, Path from) {
+    /** Reads the files from another folder, for tests (also other mods' tests). */
+    public static MobLoader.Result reload(MinecraftServer server, Path from) {
         folder = from;
         Buildings.forget();
         lastLoad = MobLoader.load(folder, server.registryAccess(), lastLoad);

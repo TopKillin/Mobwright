@@ -63,7 +63,7 @@ public final class Conversations {
             show(player, npc, definition.dialog(), definition.dialog().start(), jobChoices);
         } else if (definition.role() instanceof Role.Trader trader) {
             Shop.open(player, npc, trader);
-        } else if (definition.role() instanceof Role.Worker) {
+        } else if (npc.role() instanceof Role.Worker) { // also one that another mod put to work
             show(player, npc, npc.worker().status(), List.of(new Choice("Goodbye", () -> {})));
         } else if (!jobChoices.isEmpty()) {
             List<Choice> choices = new ArrayList<>(jobChoices);

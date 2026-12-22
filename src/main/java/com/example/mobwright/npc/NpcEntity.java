@@ -83,6 +83,9 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     private long hiredUntil;
     private boolean waiting;
 
+    /** A job another mod gave it instead of the one in its file. Not saved: that mod gives it again after a restart. */
+    @Nullable private Role roleOverride;
+
     /** What it carries, even if it isn't a worker at the moment. Made in registerGoals, which runs before our own fields are set. */
     private Worker worker;
 
@@ -147,8 +150,26 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     @Nullable
     public Role role() {
         NpcDefinition npc = definition();
-        return npc == null ? null : npc.role();
+        if (npc == null) return null;
+        return roleOverride != null ? roleOverride : npc.role();
     }
+
+    /** The job another mod gave it, or null if it does what its file says. */
+    @Nullable
+    public Role roleOverride() { return roleOverride; }
+
+    /**
+     * Gives it another job than the one in its file, for mods that steer NPCs, like a director. Null gives it back its own.
+     * While it has one, it keeps what it carries even if the new job isn't a worker's.
+     */
+    public void setRoleOverride(@Nullable Role role) {
+        if (role == roleOverride) return;
+        roleOverride = role;
+        refresh();
+    }
+
+    /** Its goals, so other mods can add their own. */
+    public GoalSelector goals() { return goalSelector; }
 
     @Nullable
     public BlockPos home() { return home; }
@@ -160,7 +181,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     public void setHome(BlockPos home) {
         this.home = home.immutable();
         NpcDefinition npc = definition();
-        if (npc != null && npc.role() instanceof Role.Guard guard) restrictTo(this.home, guard.range() + 4);
+        if (npc != null && role() instanceof Role.Guard guard) restrictTo(this.home, guard.range() + 4);
     }
 
     /** Puts a new one in the world. Returns null if the game refused. */
@@ -198,17 +219,17 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         clearRestriction();
         double damage = 3;
         double sight = 16;
-        if (npc.role() instanceof Role.Guard guard) {
+        if (role() instanceof Role.Guard guard) {
             damage = guard.damage();
             sight = guard.range() + 4;
             // It doesn't let itself be lured away.
             if (home != null) restrictTo(home, guard.range() + 4);
-        } else if (npc.role() instanceof Role.Follower follower) {
+        } else if (role() instanceof Role.Follower follower) {
             damage = follower.damage();
         }
         getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(damage);
         getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(sight);
-        if (!(npc.role() instanceof Role.Follower)) bossId = null;
+        if (!(role() instanceof Role.Follower)) bossId = null;
         if (!fights()) setTarget(null);
     }
 
@@ -288,7 +309,8 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
 
     // ------------------------------------------------------------------ being hired
 
-    boolean isHired() { return bossId != null; }
+    /** True while it follows a player who hired it. */
+    public boolean isHired() { return bossId != null; }
 
     public boolean isHiredBy(Player player) { return player.getUUID().equals(bossId); }
 
@@ -474,7 +496,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         if (level().isClientSide) return;
         if (!canBeHurt()) clearFire();
         if (isHired() && hiredUntil > 0 && level().getGameTime() >= hiredUntil) dismiss();
-        if (definition() != null && !(role() instanceof Role.Worker)) worker.dropEverything(); // it got another job
+        if (definition() != null && roleOverride == null && !(role() instanceof Role.Worker)) worker.dropEverything(); // it got another job
     }
 
     /** What it carries isn't lost when it dies or someone takes it away. */
