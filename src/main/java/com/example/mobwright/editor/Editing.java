@@ -6,6 +6,7 @@ import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Problems;
 import com.example.mobwright.config.YamlText;
 import com.example.mobwright.mob.MobDefinition;
+import com.example.mobwright.link.MagicSpellsLink;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.npc.Dialog;
@@ -43,10 +44,14 @@ public final class Editing {
         if (!mayEdit(player)) return;
         try {
             PacketDistributor.sendToPlayer(player, new EditorPayloads.Open(kind, id, kind.fileOf(id) == null ? "" : kind.fileOf(id),
-                    YamlText.write(Map.of(id, read(kind, id))), Mobs.factions().keySet().stream().sorted().toList(), sharedSkills()));
+                    YamlText.write(Map.of(id, read(kind, id))), Mobs.factions().keySet().stream().sorted().toList(), sharedSkills(), MagicSpellsLink.choices()));
         } catch (IOException | YAMLException e) {
             player.sendSystemMessage(Component.literal("Can't edit this " + kind.label() + ": " + e.getMessage()));
         }
+    }
+
+    public static void sendSpells(ServerPlayer player) {
+        if (mayEdit(player)) PacketDistributor.sendToPlayer(player, new EditorPayloads.Spells(MagicSpellsLink.choices()));
     }
 
     /** The skills in the skills folder, and what each does. */

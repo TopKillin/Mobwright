@@ -254,6 +254,13 @@ public final class MobDraft extends Draft {
         return (Map<String, Object>) list.get(index);
     }
 
+    /** A map inside another one, after making sure it can be changed. */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> mapIn(Map<String, Object> map, String key) {
+        if (!(map.get(key) instanceof LinkedHashMap)) map.put(key, new LinkedHashMap<>((Map<String, Object>) map.get(key)));
+        return (Map<String, Object>) map.get(key);
+    }
+
     /** The "if" of a skill. Made if it isn't there yet. */
     public static Map<String, Object> conditionsOf(Map<String, Object> skill) {
         if (!(skill.get("if") instanceof Map)) skill.put("if", new LinkedHashMap<>());

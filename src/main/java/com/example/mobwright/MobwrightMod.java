@@ -42,7 +42,9 @@ import java.util.function.Consumer;
  *  - faction/  groups that like or hate each other, and the reputation of players
  *  - spawner/  kinds of spawners, where they stand in the world, and making them work
  *  - spawning/ mobs that appear in the world by themselves
+ *  - api/      what other mods can use
  *  - link/     working together with the MagicSpells mod
+ *  - effect/   the models and items that skills show, like a projectile
  *  - model/    finding Blockbench files and skins, how mobs use them, and sending them to players
  *  - client/   showing models and skins, the dialog screen and the NPC editor (only used on the player's side)
  *  - command/  /mobwright
@@ -76,12 +78,15 @@ public class MobwrightMod {
     }
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("9");
+        PayloadRegistrar registrar = event.registrar("10");
         registrar.playToClient(PlayAnimationPayload.TYPE, PlayAnimationPayload.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Show.TYPE, DialogPayloads.Show.CODEC, MobwrightMod::toClient);
         registrar.playToClient(DialogPayloads.Close.TYPE, DialogPayloads.Close.CODEC, MobwrightMod::toClient);
         registrar.playToClient(AwarenessPayload.TYPE, AwarenessPayload.CODEC, MobwrightMod::toClient);
         registrar.playToClient(EditorPayloads.Open.TYPE, EditorPayloads.Open.CODEC, MobwrightMod::toClient);
+        registrar.playToClient(EditorPayloads.Spells.TYPE, EditorPayloads.Spells.CODEC, MobwrightMod::toClient);
+        registrar.playToServer(EditorPayloads.AskSpells.TYPE, EditorPayloads.AskSpells.CODEC, (ask, context) ->
+                Editing.sendSpells((ServerPlayer) context.player()));
         registrar.playToClient(EditorPayloads.SaveResult.TYPE, EditorPayloads.SaveResult.CODEC, MobwrightMod::toClient);
         registrar.playToClient(FilePayloads.Files.TYPE, FilePayloads.Files.CODEC, MobwrightMod::toClient);
         registrar.playToClient(FilePayloads.Part.TYPE, FilePayloads.Part.CODEC, MobwrightMod::toClient);
@@ -117,6 +122,9 @@ public class MobwrightMod {
         copyAll(folder.resolve("buildings"), "buildings/cottage.nbt");
         copyAll(folder.resolve("skins"), "skins/old_tom.png");
         copyAll(folder.resolve("models"), "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png");
+        // A folder of their own, so people who already had the mod get them too.
+        copyAll(folder.resolve("models/effects"), "effects/ember_orb.geo.json", "effects/ember_orb.animation.json", "effects/ember_orb.png",
+                "effects/ice_spikes.geo.json", "effects/ice_spikes.animation.json", "effects/ice_spikes.png");
     }
 
     private static void copyAll(Path target, String... examples) {

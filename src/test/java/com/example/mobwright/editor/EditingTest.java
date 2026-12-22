@@ -132,6 +132,17 @@ class EditingTest {
     }
 
     @Test
+    void theSpellsToChooseFromReachThePlayer() {
+        var open = new EditorPayloads.Open(EntryKind.MOB, "imp", "mobs/test.yml", "imp: {}", List.of("bandits"), Map.of("nova", "damage"),
+                Map.of("my_bolt", "Forged: My Bolt"));
+        var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), game.call(level -> level.registryAccess()),
+                net.neoforged.neoforge.network.connection.ConnectionType.NEOFORGE);
+        EditorPayloads.Open.CODEC.encode(buffer, open);
+        assertEquals(open, EditorPayloads.Open.CODEC.decode(buffer));
+        assertEquals(Map.of(), com.example.mobwright.link.MagicSpellsLink.choices(), "none without that mod");
+    }
+
+    @Test
     void valuesInOneLine() {
         for (String text : List.of("5", "30%", "&cRun, {player}!", "Note: this is text", "id: slowness, seconds: 5", "[a, b]",
                 "particle: flame, hit: [damage: 4]", "text: '&cPhase two'", "players-within: 6, limit: 1")) {

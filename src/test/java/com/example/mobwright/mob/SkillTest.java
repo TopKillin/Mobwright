@@ -1,5 +1,8 @@
 package com.example.mobwright.mob;
 
+import net.minecraft.world.phys.AABB;
+import com.example.mobwright.effect.EffectLook;
+import com.example.mobwright.effect.EffectEntity;
 import com.example.mobwright.ModAttachments;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -118,6 +121,81 @@ class SkillTest {
         hit(user, one, 1);
         game.ticks(3);
         assertFalse(one.hasEffect(MobEffects.GLOWING), "the shared cooldown works");
+    }
+
+    private List<EffectEntity> effects() {
+        return game.<List<EffectEntity>>call(level -> level.getEntitiesOfClass(EffectEntity.class, AABB.ofSize(SPOT, 60, 40, 60)));
+    }
+
+    @Test
+    void aProjectileCanBeAnItemThatFliesAlong() throws Exception {
+        load("""
+                thrower:
+                  base: zombie
+                  skills:
+                    - when: hurt
+                      target: attacker
+                      do: [ projectile: { item: iron_axe, spin: 720, speed: 10, hit: [ damage: 2 ] } ]
+                """);
+        Mob thrower = spawn("thrower");
+        Mob pig = spawn("minecraft:pig", SPOT.add(0, 0, 8), false);
+        hit(thrower, pig, 1);
+        assertEquals(1, effects().size());
+        EffectEntity axe = effects().getFirst();
+        assertTrue(axe.look().item().is(Items.IRON_AXE));
+        assertEquals(EffectLook.Around.SIDE, axe.look().around());
+        double start = axe.getZ();
+        waitUntil("it flies", 20, () -> axe.getZ() > start + 1);
+        waitUntil("the hit", 40, () -> pig.getHealth() < 10);
+        waitUntil("the axe is gone", 20, axe::isRemoved);
+        assertFalse(game.<Boolean>call(level -> axe.shouldBeSaved()), "it isn't kept in the world");
+
+        hit(thrower, pig, 1);
+        EffectEntity second = effects().getFirst();
+        game.run(level -> thrower.discard());
+        waitUntil("no axe is left behind if the thrower disappears", 20, second::isRemoved);
+    }
+
+    @Test
+    void showModelStaysForAWhileAndCanFollow() throws Exception {
+        load("""
+                shower:
+                  base: zombie
+                  skills:
+                    - when: hurt
+                      target: attacker
+                      do:
+                        - show-model: { item: magma_block, seconds: 1 }
+                        - show-model: { item: amethyst_shard, seconds: 60, height: 2, follow: true }
+                """);
+        Mob shower = spawn("shower");
+        Mob pig = spawn("minecraft:pig", SPOT.add(0, 0, 4), false);
+        hit(shower, pig, 1);
+        List<EffectEntity> shown = effects();
+        assertEquals(2, shown.size());
+        game.run(level -> pig.teleportTo(SPOT.x + 3, SPOT.y, SPOT.z));
+        EffectEntity block = shown.stream().filter(effect -> effect.look().item().is(Items.MAGMA_BLOCK)).findFirst().orElseThrow();
+        waitUntil("the block is gone", 60, block::isRemoved);
+        assertEquals(1, effects().size());
+        EffectEntity shard = effects().getFirst();
+        assertEquals(pig.position().add(0, 2, 0), shard.position());
+        game.run(level -> pig.discard());
+        waitUntil("it goes with the one it follows", 20, shard::isRemoved);
+    }
+
+    @Test
+    void mistakesInModelEffectsAreExplained() throws Exception {
+        assertEffectProblem("projectile: { particle: flame, spin: 90, hit: [ damage: 1 ] }", "only works together with 'model:' or 'item:'");
+        assertEffectProblem("projectile: { hit: [ damage: 1 ] }", "particle");
+        assertEffectProblem("show-model: { seconds: 3 }", "what should it show?");
+        assertEffectProblem("show-model: { model: nothing_here }", "there is no nothing_here.geo.json");
+        assertEffectProblem("show-model: { item: stone, spin-around: sid }", "Did you mean 'side'?");
+        assertEffectProblem("show-model: { item: stone, animation: rise }", "only a model can have an animation");
+    }
+
+    private void assertEffectProblem(String action, String message) throws Exception {
+        var problems = game.load("imp:\n  base: zombie\n  skills:\n    - when: hurt\n      target: self\n      do: [ " + action + " ]\n").problems();
+        assertTrue(problems.stream().anyMatch(problem -> problem.toString().contains(message)), problems.toString());
     }
 
     @Test

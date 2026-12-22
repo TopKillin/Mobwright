@@ -10,8 +10,11 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Lets mobs cast spells from the MagicSpells mod, if it's installed.
@@ -22,6 +25,8 @@ import java.util.List;
  */
 public final class MagicSpellsLink {
     private static final String PACKAGE = "com.example.magicspells.spell.";
+    /** How the description of a spell from the Spell Forge starts. */
+    public static final String FORGED = "Forged: ";
 
     /** Null if MagicSpells isn't installed or isn't a version we understand. */
     @Nullable private static final MagicSpellsLink INSTANCE = connect();
@@ -29,6 +34,11 @@ public final class MagicSpellsLink {
     private final Method findSpell;
     private final Method allSpells;
     private final Method internalName;
+    private final Method displayName;
+    private final Method description;
+    private final Method isHelper;
+    /** Null in versions without the Spell Forge. */
+    @Nullable private final Class<?> forgedSpell;
     private final Method heldCastSettings;
     private final Method heldCastMode;
     private final Constructor<?> newSubspell;
@@ -46,6 +56,10 @@ public final class MagicSpellsLink {
         findSpell = manager.getMethod("find", String.class);
         allSpells = manager.getMethod("all");
         internalName = spell.getMethod("getInternalName");
+        displayName = spell.getMethod("getName");
+        description = spell.getMethod("getDescription");
+        isHelper = spell.getMethod("isHelperSpell");
+        forgedSpell = findForged();
         heldCastSettings = spell.getMethod("getHeldCastSettings");
         heldCastMode = heldCastSettings.getReturnType().getMethod("mode");
         newSubspell = subspell.getConstructor(String.class);
@@ -54,6 +68,15 @@ public final class MagicSpellsLink {
         instantSpell = Class.forName(PACKAGE + "InstantSpell");
         targetedSpell = Class.forName(PACKAGE + "TargetedSpell");
         newSpellData = data.getConstructor(LivingEntity.class, LivingEntity.class, float.class);
+    }
+
+    @Nullable
+    private static Class<?> findForged() {
+        try {
+            return Class.forName("com.example.magicspells.forge.ForgeSpell");
+        } catch (ClassNotFoundException e) {
+            return null;
+        }
     }
 
     @Nullable
@@ -82,6 +105,23 @@ public final class MagicSpellsLink {
         }
         return names;
     }
+
+    /** What to choose from in the skill editor: the name of each spell and what it is. Those from the Spell Forge come first. */
+    public static Map<String, String> choices() {
+        Map<String, String> choices = new LinkedHashMap<>();
+        if (INSTANCE == null) return choices;
+        List<Object> spells = new ArrayList<>((Collection<?>) call(INSTANCE.allSpells, null));
+        spells.removeIf(spell -> (boolean) call(INSTANCE.isHelper, spell)); // parts of other spells
+        spells.sort(Comparator.comparing((Object spell) -> !isForged(spell)).thenComparing(spell -> (String) call(INSTANCE.internalName, spell)));
+        for (Object spell : spells) {
+            String about = (String) call(INSTANCE.description, spell);
+            String text = (isForged(spell) ? FORGED : "") + call(INSTANCE.displayName, spell) + (about == null || about.isBlank() ? "" : " - " + about);
+            choices.put((String) call(INSTANCE.internalName, spell), text.replaceAll("[&§][0-9a-fk-orA-FK-OR]", ""));
+        }
+        return choices;
+    }
+
+    private static boolean isForged(Object spell) { return INSTANCE.forgedSpell != null && INSTANCE.forgedSpell.isInstance(spell); }
 
     /** Does nothing if MagicSpells or the spell isn't there. It costs no mana, and the spell's own cooldown doesn't count. */
     public static void cast(LivingEntity caster, LivingEntity target, String spellName, float power) {

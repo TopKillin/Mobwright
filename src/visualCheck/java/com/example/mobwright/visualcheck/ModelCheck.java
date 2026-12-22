@@ -56,7 +56,7 @@ final class ModelCheck {
                             "gamemode creative @a", "kill @e[type=!player]", "tp @a 0.5 -60 0.5 0 5"}) {
                         check.command(command);
                     }
-                    NpcCheck.expect(cached(minecraft) == 4, "the server sent 4 files: " + cached(minecraft));
+                    NpcCheck.expect(cached(minecraft) == 10, "the server sent 10 files: " + cached(minecraft));
                     NpcCheck.expect(minecraft.getResourceManager().getResource(texture).isPresent(), "the texture can be found");
                     NpcCheck.write("mobs/models.yml", """
                             armed:
@@ -141,7 +141,7 @@ final class ModelCheck {
                     check.command("mobwright reload");
                 }),
                 new Step(30, () -> {
-                    NpcCheck.expect(cached(minecraft) == 5, "only the changed file was sent: " + cached(minecraft));
+                    NpcCheck.expect(cached(minecraft) == 11, "only the changed file was sent: " + cached(minecraft));
                     check.shot("91-blue-after-reload");
                 }),
                 new Step(5, () -> check.command("mobwright npc edit talker")),

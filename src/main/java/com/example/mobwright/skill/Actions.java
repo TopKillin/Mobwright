@@ -4,6 +4,8 @@ import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Suggest;
 import com.example.mobwright.config.TextColors;
+import com.example.mobwright.effect.EffectEntity;
+import com.example.mobwright.effect.EffectLook;
 import com.example.mobwright.faction.Faction;
 import com.example.mobwright.faction.Factions;
 import com.example.mobwright.item.CustomItems;
@@ -114,6 +116,7 @@ public final class Actions {
         TYPES.put("teleport", new Type("where", Needs.TARGET, Actions::teleport));
         TYPES.put("summon", new Type("mob", Needs.TARGET_OR_SELF, Actions::summon));
         TYPES.put("particles", new Type("id", Needs.TARGET_OR_SELF, Actions::particles));
+        TYPES.put("show-model", new Type("model", Needs.TARGET_OR_SELF, Actions::showModel));
         TYPES.put("sound", new Type("id", Needs.TARGET_OR_SELF, Actions::sound));
         TYPES.put("explode", new Type("power", Needs.TARGET_OR_SELF, Actions::explode));
         TYPES.put("lightning", new Type("damage", Needs.TARGET_OR_SELF, Actions::lightning));
@@ -521,14 +524,30 @@ public final class Actions {
 
     @Nullable
     private static Action projectile(ConfigNode options, GameLookup lookup) {
-        ParticleOptions particle = options.requiredText("particle") == null ? null : lookup.particle(options.get("particle"));
-        Projectiles.Kind kind = new Projectiles.Kind(particle, options.number("speed", 16, 0.5, 100) / 20, options.number("range", 24, 1, 128),
+        boolean hasLook = options.has("model") || options.has("item");
+        EffectLook look = EffectLook.parse(options, lookup, true);
+        // With a model the particles are only its trail, so it can do without.
+        boolean hasParticle = options.has("particle") || !hasLook && options.requiredText("particle") != null;
+        ParticleOptions particle = hasParticle ? lookup.particle(options.get("particle")) : null;
+        Projectiles.Kind kind = new Projectiles.Kind(particle, look, options.number("speed", 16, 0.5, 100) / 20, options.number("range", 24, 1, 128),
                 options.number("size", 0.4, 0, 8), options.number("gravity", 0, 0, 1), options.number("homing", 0, 0, 1),
                 options.bool("pierce", false), options.text("bone", null), parseSteps(options, "hit", lookup, true), parseSteps(options, "end", lookup, true));
         int amount = options.integer("amount", 1, 1, 64);
         double spread = options.number("spread", 10, 0, 360);
         if (kind.hit().isEmpty() && kind.end().isEmpty()) options.error("what does it do? Add actions under 'hit:' or 'end:'");
-        return particle == null ? null : (context, target) -> Projectiles.shoot(context, kind, target, amount, spread);
+        return particle == null && look == null ? null : (context, target) -> Projectiles.shoot(context, kind, target, amount, spread);
+    }
+
+    /** Shows a model or item for a while. */
+    @Nullable
+    private static Action showModel(ConfigNode options, GameLookup lookup) {
+        EffectLook look = EffectLook.parse(options, lookup, false);
+        if (!options.has("model") && !options.has("item")) options.error("what should it show? Add 'model:' or 'item:'");
+        int ticks = Skill.ticks(options.number("seconds", 2, 0.05, 3600));
+        double height = options.number("height", 0, -16, 16);
+        boolean follow = options.bool("follow", false);
+        return look == null ? null : (context, target) -> EffectEntity.show(context.level(), look, target.position(), context.user().getYRot(), ticks,
+                follow ? target.entity() : null, height);
     }
 
     /** The mob jumps towards the target. */

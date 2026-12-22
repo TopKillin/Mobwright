@@ -11,6 +11,7 @@ import com.example.mobwright.npc.NpcEntity;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -268,8 +269,8 @@ abstract class EditorScreen<D extends Draft> extends Screen {
     }
 
     /** The names of our own files in a resource folder, without their ending. */
-    protected List<String> files(String folder, String ending) {
-        return minecraft.getResourceManager().listResources(folder, location -> location.getNamespace().equals(MobwrightMod.MODID)
+    static List<String> files(String folder, String ending) {
+        return Minecraft.getInstance().getResourceManager().listResources(folder, location -> location.getNamespace().equals(MobwrightMod.MODID)
                         && location.getPath().endsWith(ending)).keySet().stream()
                 .map(location -> location.getPath().substring(folder.length() + 1, location.getPath().length() - ending.length()))
                 .sorted().toList();

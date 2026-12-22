@@ -104,12 +104,13 @@ public final class SkillParts {
         ACTIONS.put("stats", new Part("Changes stats, like in the Stats tab", "speed: 0.3, damage: 8"));
         ACTIONS.put("equip", new Part("Changes gear", "hand: iron_axe"));
         ACTIONS.put("vanish", new Part("Makes a mob disappear, without drops", "true"));
-        ACTIONS.put("projectile", new Part("Shoots something. Works on places too",
+        ACTIONS.put("projectile", new Part("Shoots something: particles, a model, or an item. Works on places too",
                 "particle: flame, speed: 16, range: 24, hit: [damage: 4]"));
         ACTIONS.put("leap", new Part("Jumps there. Works on places too", "1"));
         ACTIONS.put("teleport", new Part("Teleports near, behind or at it", "behind"));
         ACTIONS.put("summon", new Part("Summons mobs, yours or normal ones", "mob: zombie, amount: 2, radius: 3, max-nearby: 6"));
         ACTIONS.put("particles", new Part("Particles", "id: flame, amount: 20"));
+        ACTIONS.put("show-model", new Part("Shows a Blockbench model, an item or a block for a while", "item: amethyst_shard, seconds: 3, height: 2, spin: 90, follow: true"));
         ACTIONS.put("sound", new Part("A sound", "entity.blaze.shoot"));
         ACTIONS.put("explode", new Part("An explosion. Add break-blocks: true to break blocks", "power: 2, fire: false"));
         ACTIONS.put("lightning", new Part("A lightning strike", "true"));

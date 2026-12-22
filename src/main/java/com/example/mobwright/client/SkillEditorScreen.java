@@ -1,6 +1,7 @@
 package com.example.mobwright.client;
 
 import com.example.mobwright.config.YamlText;
+import com.example.mobwright.link.MagicSpellsLink;
 import com.example.mobwright.mob.MobDraft;
 import com.example.mobwright.skill.SkillParts;
 import net.minecraft.ChatFormatting;
@@ -175,7 +176,20 @@ final class SkillEditorScreen extends Screen {
                 smallButton(text(line.get(name)).isEmpty() ? "Choose..." : text(line.get(name)), valueX, y, valueWidth,
                         shared.getOrDefault(text(line.get(name)), "Choose a skill from config/mobwright/skills"), () -> chooseShared(id -> line.put("skill", id)));
             } else {
-                flowBox(valueX, y, valueWidth, line.get(name), hint(SkillParts.ACTIONS, name)
+                int buttons = 0;
+                if (name.equals("cast-spell") && (SpellForge.isAvailable() || !SpellForge.spells.isEmpty())) {
+                    String spell = spellOf(line.get(name));
+                    if (SpellForge.isAvailable() && SpellForge.spells.getOrDefault(spell, "").startsWith(MagicSpellsLink.FORGED)) {
+                        buttons = 34;
+                        smallButton("Edit", valueX + valueWidth - 20 - 32, y, 32, "Change this spell in the Spell Forge. To hit players, its Affects has to be players or anyone", () -> SpellForge.open(this, spell));
+                    }
+                    buttons += 20;
+                    smallButton("v", valueX + valueWidth - 18, y, 18, "Choose a spell", () -> chooseSpell(line));
+                } else if (name.equals("projectile") || name.equals("show-model")) {
+                    buttons = 20;
+                    smallButton("v", valueX + valueWidth - 18, y, 18, "Choose a Blockbench model for it", () -> chooseModel(name, line));
+                }
+                flowBox(valueX, y, valueWidth - buttons, line.get(name), hint(SkillParts.ACTIONS, name)
                         + ". Put quotes around text with & or a comma in it", value -> line.put(name, value == null ? "" : value));
             }
             if (line != null && !name.equals("wait")) {
@@ -193,6 +207,10 @@ final class SkillEditorScreen extends Screen {
     private void addStep(String name) {
         String value = SkillParts.ACTIONS.get(name).value();
         if (name.equals("skill")) chooseShared(id -> addStep("skill", id));
+        else if (name.equals("cast-spell") && !SpellForge.spells.isEmpty()) {
+            addStep(name, "");
+            chooseSpell(MobDraft.mapOf(steps(), steps().size() - 1));
+        }
         else addStep(name, value.isEmpty() ? "" : YamlText.readFlow(value));
     }
 
@@ -208,6 +226,48 @@ final class SkillEditorScreen extends Screen {
         shared.forEach((id, text) -> hints.put(id, new MobDraft.Hint("", text)));
         if (!hints.isEmpty()) minecraft.setScreen(new HintPickerScreen(this, "Use a shared skill", hints, onChoose));
     }
+
+    private static final String FORGE = "Spell Forge...";
+
+    /** Keeps the power, if there is one. */
+    private void chooseSpell(Map<String, Object> line) {
+        Map<String, MobDraft.Hint> hints = new LinkedHashMap<>();
+        if (SpellForge.isAvailable()) hints.put(FORGE, new MobDraft.Hint("", "Make a new one. Set Affects to anyone to hit players too"));
+        SpellForge.spells.forEach((id, text) -> hints.put(id, new MobDraft.Hint("", text)));
+        minecraft.setScreen(new HintPickerScreen(this, "Which spell?", hints, chosen -> {
+            if (chosen.equals(FORGE)) SpellForge.open(this, null);
+            else if (line.get("cast-spell") instanceof Map<?, ?>) setOption(line, "cast-spell", "spell", "spell", chosen);
+            else line.put("cast-spell", chosen);
+        }));
+    }
+
+    private static String spellOf(@Nullable Object value) { return text(value instanceof Map<?, ?> map ? map.get("spell") : value); }
+
+    private void chooseModel(String action, Map<String, Object> line) {
+        String none = "(no model)";
+        Map<String, MobDraft.Hint> hints = new LinkedHashMap<>();
+        hints.put(none, new MobDraft.Hint("", "Only particles, or the item"));
+        EditorScreen.files("geo", ".geo.json").forEach(model -> hints.put(model, new MobDraft.Hint("", "From config/mobwright/models")));
+        minecraft.setScreen(new HintPickerScreen(this, "Which model?", hints, chosen -> {
+            setOption(line, action, action.equals("projectile") ? "particle" : "model", "model", chosen.equals(none) ? null : chosen);
+            if (!chosen.equals(none)) MobDraft.mapIn(line, action).remove("item");
+        }));
+    }
+
+    /** Changes one option of an action, also if it was written in the short way, like {@code projectile: flame}. */
+    private static void setOption(Map<String, Object> line, String action, String mainOption, String key, @Nullable String value) {
+        if (!(line.get(action) instanceof Map<?, ?>)) {
+            Map<String, Object> options = new LinkedHashMap<>();
+            if (!text(line.get(action)).isEmpty()) options.put(mainOption, line.get(action));
+            line.put(action, options);
+        }
+        Map<String, Object> options = MobDraft.mapIn(line, action);
+        if (value == null) options.remove(key);
+        else options.put(key, value);
+    }
+
+    /** The list of spells changed. */
+    void refresh() { rebuildWidgets(); }
 
     // ------------------------------------------------------------------ parts of rows
 

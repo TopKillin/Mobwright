@@ -24,6 +24,11 @@ public final class EditorPayloads {
         return new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(MobwrightMod.MODID, name));
     }
 
+    private static final StreamCodec<io.netty.buffer.ByteBuf, List<String>> NAMES = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
+    /** Names, and what each of them is. */
+    private static final StreamCodec<io.netty.buffer.ByteBuf, Map<String, String>> DESCRIBED =
+            ByteBufCodecs.map(java.util.LinkedHashMap::new, ByteBufCodecs.STRING_UTF8, ByteBufCodecs.STRING_UTF8);
+
     // ------------------------------------------------------------------ editing one
 
     /**
@@ -31,16 +36,42 @@ public final class EditorPayloads {
      *
      * @param factions the ones to choose from
      * @param skills   the skills in the skills folder, and in short what each does
+     * @param spells   the spells from the MagicSpells mod, and what each is. Empty without that mod
      */
-    public record Open(EntryKind kind, String id, String file, String yaml, List<String> factions, Map<String, String> skills) implements CustomPacketPayload {
+    public record Open(EntryKind kind, String id, String file, String yaml, List<String> factions, Map<String, String> skills,
+                       Map<String, String> spells) implements CustomPacketPayload {
         public static final Type<Open> TYPE = EditorPayloads.type("editor_open");
-        public static final StreamCodec<RegistryFriendlyByteBuf, Open> CODEC = StreamCodec.composite(
-                EntryKind.STREAM_CODEC, Open::kind, ByteBufCodecs.STRING_UTF8, Open::id, ByteBufCodecs.STRING_UTF8, Open::file, LONG_TEXT, Open::yaml,
-                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Open::factions,
-                ByteBufCodecs.map(java.util.LinkedHashMap::new, ByteBufCodecs.STRING_UTF8, ByteBufCodecs.STRING_UTF8), Open::skills, Open::new);
+        public static final StreamCodec<RegistryFriendlyByteBuf, Open> CODEC = StreamCodec.of((buffer, open) -> {
+            EntryKind.STREAM_CODEC.encode(buffer, open.kind);
+            buffer.writeUtf(open.id);
+            buffer.writeUtf(open.file);
+            LONG_TEXT.encode(buffer, open.yaml);
+            NAMES.encode(buffer, open.factions);
+            DESCRIBED.encode(buffer, open.skills);
+            DESCRIBED.encode(buffer, open.spells);
+        }, buffer -> new Open(EntryKind.STREAM_CODEC.decode(buffer), buffer.readUtf(), buffer.readUtf(), LONG_TEXT.decode(buffer),
+                NAMES.decode(buffer), DESCRIBED.decode(buffer), DESCRIBED.decode(buffer)));
 
         @Override
         public Type<Open> type() { return TYPE; }
+    }
+
+    /** Client to server: which spells are there now? For when the player comes back from the Spell Forge. */
+    public record AskSpells() implements CustomPacketPayload {
+        public static final Type<AskSpells> TYPE = EditorPayloads.type("editor_ask_spells");
+        public static final StreamCodec<RegistryFriendlyByteBuf, AskSpells> CODEC = StreamCodec.unit(new AskSpells());
+
+        @Override
+        public Type<AskSpells> type() { return TYPE; }
+    }
+
+    /** Server to client: the answer. */
+    public record Spells(Map<String, String> spells) implements CustomPacketPayload {
+        public static final Type<Spells> TYPE = EditorPayloads.type("editor_spells");
+        public static final StreamCodec<RegistryFriendlyByteBuf, Spells> CODEC = StreamCodec.composite(DESCRIBED, Spells::spells, Spells::new);
+
+        @Override
+        public Type<Spells> type() { return TYPE; }
     }
 
     /** Client to server: save this. */

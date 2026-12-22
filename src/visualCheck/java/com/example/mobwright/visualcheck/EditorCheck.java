@@ -76,7 +76,7 @@ final class EditorCheck {
                 new Step(5, () -> check.shot("99c-mob-skills")),
                 new Step(5, () -> npcs.press("Add skill")),
                 new Step(5, () -> check.shot("99c1-choose-when")),
-                new Step(5, () -> minecraft.screen.mouseClicked(60, 26 + 4 + 16 * 9 + 6, 0)), // timer
+                new Step(5, () -> minecraft.screen.mouseClicked(60, 26 + 4 + 16 * 10 + 6, 0)), // timer
                 new Step(5, () -> {
                     NpcCheck.expect(minecraft.screen != null && minecraft.screen.getTitle().getString().equals("Skill"), "the skill editor opens");
                     npcs.press("Add action");
@@ -85,7 +85,7 @@ final class EditorCheck {
                 new Step(5, () -> minecraft.screen.mouseClicked(60, 26 + 4 + 16 * 2 + 6, 0)), // heal
                 new Step(5, () -> box(1).setValue("self")),
                 new Step(5, () -> npcs.press("Add action")),
-                new Step(5, () -> minecraft.screen.mouseClicked(60, 26 + 4 + 16 * 28 + 6, 0)), // particles, if it fits
+                new Step(5, () -> minecraft.screen.mouseClicked(60, 26 + 4 + 16 * 8 + 6, 0)), // remove-effect, which needs no target
                 new Step(5, () -> check.shot("99c3-skill-actions")),
                 new Step(5, () -> npcs.press("When, if and who")),
                 new Step(5, () -> npcs.press("Add condition")),

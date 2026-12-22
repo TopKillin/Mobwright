@@ -302,6 +302,7 @@ A single action can have its own target, which then counts instead of the skill'
 | Hide from mobs | `hide: 5` | `seconds`. Mobs with senses can't see or hear the player; those who fought them search |
 | A noise there * | `noise: 1` | `loudness`. 1 is a broken block. Mobs with senses come to look, without suspecting anyone |
 | Shoot something * | | `projectile`, see below |
+| Show a model, item or block * | | `show-model`, see "Models as effects" below |
 | Jump there * | `leap: 1` | `strength`, `height` (0.4) |
 | Teleport there * | `teleport: behind` | `where`: `near`, `behind` or `at` |
 | Summon mobs * | `summon: goblin` | `mob` (yours or a normal one), `amount` (1), `radius` (2), `max-nearby` (10) |
@@ -339,6 +340,45 @@ More options: `size` (0.4, how close it has to come), `gravity` (0), `pierce: tr
 and `amount` with `spread` (degrees between them) to shoot several at once, and `bone` (see "Hands, and things on the body").
 
 **Auras** repeat something on a target: `aura: { seconds: 6, every: 1, do: [ damage: 1 ], end: [ explode: 1 ] }`.
+
+### Models as effects
+
+A projectile can be a Blockbench model, or any item or block:
+
+```yaml
+        - projectile:
+            model: ember_orb        # from config/mobwright/models
+            particle: small_flame   # the trail. Leave it out for none
+            bright: true
+            hit: [ damage: 5 ]
+        - projectile: { item: iron_axe, spin: 720, hit: [ damage: 6 ] }
+```
+
+`show-model` puts one somewhere for a while, like ice coming out of the ground or a crystal floating above a boss:
+
+```yaml
+        - show-model: { model: ice_spikes, animation: rise, seconds: 2, scale: 1.5 }
+        - show-model: { item: amethyst_shard, seconds: 10, height: 2.3, spin: 90, follow: true }
+          target: self
+```
+
+| Option | Meaning |
+|---|---|
+| `model` or `item` | What it looks like. `item` can also be a block |
+| `scale` | 1 is normal. A block is then as big as a real one |
+| `spin` | Degrees per second. 360 is once around |
+| `spin-around` | `forward`, `side` (like a thrown axe) or `up`. If you leave it out it takes what fits best |
+| `bright: true` | Glows in the dark, but doesn't light up the world |
+| `animation` | Of the model. Otherwise a projectile plays `fly` or `idle`, and `show-model` plays `show` or `idle` |
+| `seconds` (2), `height` (0) | Only `show-model`: how long, and how many blocks above the target |
+| `follow: true` | Only `show-model`: it moves along with the target, and disappears with it |
+
+- They're only to look at. The damage comes from the other actions, and `size` still says how close a projectile has to come.
+- In Blockbench, the front is north. A projectile turns around the middle of its model. `show-model` stands where the
+  floor of the grid is.
+- With `show-model`, an animation that isn't set to loop stays at its last frame. So end it with the model shrinking or
+  sinking away if it shouldn't just disappear.
+- `config/mobwright/models/effects` has two to try: `ember_orb` and `ice_spikes`. You get them the first time you start this version.
 
 ### Shared skills
 
@@ -539,6 +579,13 @@ If MagicSpellsNeo is installed too, mobs can cast any spell from its files:
 - With `when: attack`, always add a `cooldown`. A spell that flies and hits something counts as an attack too, so without
   one it would keep casting.
 - A few spells only make sense for players, such as ones that open a menu. They do nothing.
+- **In the skill editor**, add `cast-spell` or press **v** next to it to choose from all spells. Those you made in the Spell
+  Forge come first. **Spell Forge...** in that list opens the Forge, and **Edit** opens a forged spell. When you close the
+  Forge you're back in the skill, with everything still there.
+- **Forged spells and players:** in the Forge, the option *Affects* of a projectile, beam and so on starts as "creatures",
+  and that leaves out players. Set it to "players" or "anyone" in spells that mobs should hit players with.
+- **Your models in the Forge:** a Projectile there can carry a **model** from `config/mobwright/models` too. Set *Carries* to
+  "model". This needs a MagicSpellsNeo version newer than 0.1.0-beta.4.
 - Without MagicSpellsNeo everything else still works, and `/mobwright reload` tells you which lines are skipped.
 
 ## 5. Spawners

@@ -1,6 +1,8 @@
 package com.example.mobwright.skill;
 
 import com.example.mobwright.MobwrightMod;
+import com.example.mobwright.effect.EffectEntity;
+import com.example.mobwright.effect.EffectLook;
 import com.example.mobwright.model.Bones;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
@@ -23,10 +25,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Shots made of particles. They aren't real entities, just spots that fly along and look for something to hit. */
+/**
+ * Shots. They aren't real entities, just spots that fly along and look for something to hit.
+ * What you see is a trail of particles, or a model that's moved along with the spot.
+ */
 @EventBusSubscriber(modid = MobwrightMod.MODID)
 final class Projectiles {
     /**
+     * @param particle the trail, or null for none
+     * @param look    the model or item that flies, or null for only the trail
      * @param speed   blocks per tick
      * @param size    how close it has to get to hit
      * @param gravity how much faster it falls every tick, in blocks per tick
@@ -36,7 +43,7 @@ final class Projectiles {
      * @param hit     what it does to whoever it hits
      * @param end     what happens where it stops
      */
-    record Kind(ParticleOptions particle, double speed, double range, double size, double gravity, double homing,
+    record Kind(@Nullable ParticleOptions particle, @Nullable EffectLook look, double speed, double range, double size, double gravity, double homing,
                 boolean pierce, @Nullable String bone, List<Skill.Step> hit, List<Skill.Step> end) {}
 
     private static final class Shot {
@@ -47,6 +54,7 @@ final class Projectiles {
         Vec3 position;
         Vec3 motion;
         double flown;
+        @Nullable EffectEntity effect;
 
         Shot(SkillContext context, Kind kind, @Nullable LivingEntity prey, Vec3 position, Vec3 motion) {
             this.context = context;
@@ -67,7 +75,9 @@ final class Projectiles {
         if (aim.lengthSqr() < 1e-6) aim = context.user().getLookAngle();
         for (int i = 0; i < amount; i++) {
             float turn = (float) ((i - (amount - 1) / 2.0) * spread * Mth.DEG_TO_RAD);
-            FLYING.add(new Shot(context, kind, atSelf ? null : target.entity(), from, aim.normalize().yRot(turn).scale(kind.speed())));
+            Shot shot = new Shot(context, kind, atSelf ? null : target.entity(), from, aim.normalize().yRot(turn).scale(kind.speed()));
+            if (kind.look() != null) shot.effect = EffectEntity.launch(context.level(), kind.look(), from, shot.motion);
+            FLYING.add(shot);
         }
     }
 
@@ -108,13 +118,15 @@ final class Projectiles {
             Vec3 where = other.getBoundingBox().getCenter();
             SkillRunner.runSteps(shot.context, kind.hit(), List.of(Target.of(other)));
             if (!kind.pierce()) {
+                if (shot.effect != null) shot.effect.fly(where, shot.motion);
                 SkillRunner.runSteps(shot.context, kind.end(), List.of(Target.at(where)));
                 return false;
             }
         }
 
         double length = to.distanceTo(from);
-        int dots = Math.max(1, (int) Math.ceil(length / 0.4));
+        if (shot.effect != null) shot.effect.fly(to, shot.motion);
+        int dots = kind.particle() == null ? 0 : Math.max(1, (int) Math.ceil(length / 0.4));
         for (int i = 1; i <= dots; i++) {
             Vec3 dot = from.lerp(to, (double) i / dots);
             level.sendParticles(kind.particle(), dot.x, dot.y, dot.z, 1, 0.03, 0.03, 0.03, 0);

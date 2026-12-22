@@ -47,11 +47,13 @@ public final class MobwrightClient {
         modEventBus.addListener(this::onRenderersReady);
         NeoForge.EVENT_BUS.addListener(this::onRender);
         NeoForge.EVENT_BUS.addListener(AwarenessMarks::render);
+        NeoForge.EVENT_BUS.addListener(SpellForge::tick);
         modEventBus.addListener(MobwrightClient::addRenderers);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             ClientFiles.leave();
             LookPreviews.clear();
             AwarenessMarks.clear();
+            SpellForge.clear();
         });
         MobwrightMod.clientHandler = this::receive;
         ClientFiles.start(this::forgetModels);
@@ -59,6 +61,7 @@ public final class MobwrightClient {
 
     private static void addRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.NPC.get(), NpcRenderer::new);
+        event.registerEntityRenderer(ModEntities.EFFECT.get(), EffectRenderer::new);
     }
 
     private void receive(CustomPacketPayload payload) {
@@ -77,10 +80,12 @@ public final class MobwrightClient {
             }
             case EditorPayloads.Open open -> {
                 if (minecraft.level == null) return;
+                SpellForge.spells = open.spells();
                 ManagerScreen back = managerBehind(minecraft.screen);
                 minecraft.setScreen(open.kind() == EntryKind.MOB ? new MobEditorScreen(open, minecraft.level, back)
                         : new NpcEditorScreen(open, minecraft.level, back));
             }
+            case EditorPayloads.Spells spells -> SpellForge.receive(spells);
             case EditorPayloads.Look look -> LookPreviews.receive(look);
             case EditorPayloads.SaveResult result -> {
                 if (minecraft.screen instanceof EditorScreen<?> screen) screen.onResult(result);

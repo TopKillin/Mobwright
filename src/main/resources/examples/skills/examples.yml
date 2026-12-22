@@ -42,6 +42,41 @@ frost_fan:
           - damage: 3
           - effect: { id: slowness, seconds: 3, level: 2 }
 
+# A projectile with a Blockbench model. The files are in models/effects.
+ember_orb:
+  do:
+    - sound: { id: entity.blaze.shoot, volume: 0.7 }
+    - projectile:
+        model: ember_orb      # plays its "fly" animation
+        particle: small_flame # the trail. Leave it out for none
+        bright: true          # glows in the dark
+        speed: 14
+        range: 24
+        hit:
+          - damage: 5
+          - ignite: 3
+        end:
+          - particles: { id: lava, amount: 8 }
+
+# An axe that tumbles through the air. Any item or block works too.
+thrown_axe:
+  do:
+    - projectile:
+        item: iron_axe
+        spin: 720             # degrees per second
+        speed: 18
+        gravity: 0.01
+        hit:
+          - damage: 6
+
+# Ice comes out of the ground under the target.
+ice_spikes:
+  do:
+    - show-model: { model: ice_spikes, animation: rise, seconds: 2, scale: 1.5 }
+    - sound: block.glass.break
+    - damage: 4
+    - launch: 0.4
+
 # Hurts again and again for a while.
 bleeding:
   do:
