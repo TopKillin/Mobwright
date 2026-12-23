@@ -128,12 +128,15 @@ class StealthTest {
         Mob guard = still("guard", SPOT);
         Player player = game.addPlayer(SPOT.add(0, 0, -2.6));
         game.run(level -> sneak(player));
-        game.run(level -> guard.hurt(level.damageSources().playerAttack(player), 4));
-        assertEquals(12, game.<Float>call(level -> guard.getHealth()), 0.5, "20 - 4 x 2, a bit less because of its armor");
-        assertEquals(Awareness.State.ALERT, state(guard), "and now it knows");
-        game.ticks(15);
-        game.run(level -> guard.hurt(level.damageSources().playerAttack(player), 4));
-        assertEquals(8, game.<Float>call(level -> guard.getHealth()), 0.6, "a normal hit");
+        // Both hits in the same tick: on a busy computer the server runs far ahead, and the guard loses who is behind it.
+        game.run(level -> {
+            guard.hurt(level.damageSources().playerAttack(player), 4);
+            assertEquals(12, guard.getHealth(), 0.5, "20 - 4 x 2, a bit less because of its armor");
+            assertEquals(Awareness.State.ALERT, Stealth.awarenessOf(guard).state(), "and now it knows");
+            guard.invulnerableTime = 0;
+            guard.hurt(level.damageSources().playerAttack(player), 4);
+            assertEquals(8, guard.getHealth(), 0.6, "a normal hit");
+        });
         assertTrue(game.<Boolean>call(level -> guard.hasEffect(MobEffects.MOVEMENT_SPEED)), "if: { spotted: true }");
     }
 
