@@ -1,7 +1,8 @@
 # Mobwright (NeoForge 1.21.1)
 
-**Download:** [mobwright-neoforge-1.21.1-0.1.0-beta.1.jar](download/mobwright-neoforge-1.21.1-0.1.0-beta.1.jar) (press the
-download button on that page). Put it in your `mods` folder. You need NeoForge 21.1.150 or newer.
+**Download:** get the newest jar from [Releases](https://github.com/TopKillin/Mobwright/releases) and put it in your `mods`
+folder. You need Minecraft 1.21.1 with [NeoForge](https://neoforged.net) 21.1.150 or newer. On a server, the server and every
+player need the same version. Then make a world with cheats on, type `/mobwright wand`, and right-click with it.
 
 Make your own mobs, items and NPCs: stats, gear, skills, drops, dialogs, skins and Blockbench models.
 Mobs and items are simple text files. NPCs can also be changed in the game. No Java needed.
@@ -17,7 +18,7 @@ who farm, cut trees, mine, carry things and build houses.
 
 ## 1. Start the game
 
-You need Java 21 and IntelliJ, the same as for MagicSpellsNeo.
+This is for running the mod from its code. To just play, use the download above. You need Java 21 and IntelliJ.
 
 1. In IntelliJ choose *File → Open* and pick the `Mobwright` folder. Wait for the progress bar at the bottom.
 2. Open the **Gradle** panel (elephant icon, right side), then *Mobwright → Tasks → mod development*, and
@@ -585,7 +586,7 @@ If MagicSpellsNeo is installed too, mobs can cast any spell from its files:
 - **Forged spells and players:** in the Forge, the option *Affects* of a projectile, beam and so on starts as "creatures",
   and that leaves out players. Set it to "players" or "anyone" in spells that mobs should hit players with.
 - **Your models in the Forge:** a Projectile there can carry a **model** from `config/mobwright/models` too. Set *Carries* to
-  "model". This needs a MagicSpellsNeo version newer than 0.1.0-beta.4.
+  "model". This needs MagicSpellsNeo 0.1.0-beta.5 or newer.
 - Without MagicSpellsNeo everything else still works, and `/mobwright reload` tells you which lines are skipped.
 
 ## 5. Spawners
@@ -1098,7 +1099,7 @@ To install it: get Minecraft 1.21.1 with [NeoForge](https://neoforged.net) 21.1.
 The example bandits, frost archers and brood mothers appear in the world by themselves. To stop that, empty
 `config/mobwright/natural-spawns/examples.yml` (but keep the file) and type `/mobwright reload`.
 
-There's no license yet, which means "all rights reserved". Pick one before you publish the code.
+There's no open license: all rights reserved.
 
 ## 12. For when you look at the code
 
