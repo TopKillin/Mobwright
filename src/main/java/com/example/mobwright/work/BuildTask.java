@@ -128,6 +128,22 @@ public final class BuildTask extends Task {
         }
     }
 
+    public String building() { return building; }
+
+    /** False if it's built for free. */
+    public boolean needsMaterials() { return materials; }
+
+    /**
+     * The blocks it still needs, all of them, whether they're in a chest already or not. Empty if it's built for free or
+     * the building is gone. For other mods that bring the blocks.
+     */
+    public Map<Item, Integer> missing() {
+        if (!materials || !load()) return Map.of();
+        Map<Item, Integer> result = new HashMap<>();
+        missing.forEach((item, amount) -> { if (amount > 0) result.put(item, amount); });
+        return result;
+    }
+
     // ------------------------------------------------------------------ the plan
 
     /** False if the building doesn't exist any more. */
