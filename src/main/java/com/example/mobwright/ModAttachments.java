@@ -3,6 +3,7 @@ package com.example.mobwright;
 import com.example.mobwright.mob.MobAi;
 import com.example.mobwright.mob.MobData;
 import com.example.mobwright.model.ModelLook;
+import com.example.mobwright.patrol.Patrol;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.UUIDUtil;
 import net.neoforged.neoforge.attachment.AttachmentType;
@@ -41,6 +42,10 @@ public final class ModAttachments {
     /** On a mob with senses: what it knows about the players around it. Not saved. */
     public static final Supplier<AttachmentType<com.example.mobwright.stealth.Awareness>> AWARENESS = ATTACHMENT_TYPES.register("awareness",
             () -> AttachmentType.builder(com.example.mobwright.stealth.Awareness::new).build());
+
+    /** On a mob that walks a patrol route. Saved. */
+    public static final Supplier<AttachmentType<Patrol>> PATROL = ATTACHMENT_TYPES.register("patrol",
+            () -> AttachmentType.builder(() -> new Patrol("")).serialize(Patrol.CODEC).build());
 
     /** On a normal mob that the world just made by itself, until the spawn rules have had a look at it. */
     public static final Supplier<AttachmentType<Boolean>> NATURAL = ATTACHMENT_TYPES.register("natural",

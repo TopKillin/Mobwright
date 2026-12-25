@@ -58,7 +58,7 @@ public record Packs(@Nullable String rides, List<SpawnerDefinition.Choice> follo
     public static void addGoals(Mob follower) {
         if (!follower.hasData(ModAttachments.PACK)) return;
         removeGoals(follower);
-        follower.goalSelector.addGoal(1, new StayNear(follower));
+        follower.goalSelector.addGoal(MobAi.extraPriority(follower, 1), new StayNear(follower));
         follower.targetSelector.addGoal(1, new HelpLeader(follower));
     }
 
@@ -72,7 +72,7 @@ public record Packs(@Nullable String rides, List<SpawnerDefinition.Choice> follo
     }
 
     /** Walks back to the leader when it gets too far away, unless it's fighting nearby. */
-    private static final class StayNear extends Goal {
+    private static final class StayNear extends Goal implements MobAi.Extra {
         private static final double FAR = 10;
         private static final double TOO_FAR = 24;
         private final Mob mob;
@@ -115,7 +115,7 @@ public record Packs(@Nullable String rides, List<SpawnerDefinition.Choice> follo
     }
 
     /** Attacks whoever the leader is fighting. */
-    private static final class HelpLeader extends Goal {
+    private static final class HelpLeader extends Goal implements MobAi.Extra {
         private final Mob mob;
 
         HelpLeader(Mob mob) {

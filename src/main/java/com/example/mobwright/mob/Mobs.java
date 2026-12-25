@@ -11,6 +11,7 @@ import com.example.mobwright.model.ModelLook;
 import com.example.mobwright.model.SharedFiles;
 import com.example.mobwright.npc.NpcDefinition;
 import com.example.mobwright.npc.NpcEntity;
+import com.example.mobwright.patrol.Patrol;
 import com.example.mobwright.skill.Skill;
 import com.example.mobwright.skill.SkillRunner;
 import com.example.mobwright.skill.Trigger;
@@ -158,6 +159,7 @@ public final class Mobs {
         if (definition != null) definition.ai().apply(mob);
         Packs.addGoals(mob);
         Stealth.addGoals(mob);
+        Patrol.addGoals(mob);
     }
 
     /** Tells players' games which model to show. They don't have the mob files, only the model files. */

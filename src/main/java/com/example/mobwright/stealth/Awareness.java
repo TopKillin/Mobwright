@@ -31,6 +31,8 @@ public final class Awareness {
     int timer;
     /** Ticks since it last saw the one it spotted. */
     int unseen;
+    /** Who gave it a hit that should have killed it before it noticed anything. */
+    @Nullable UUID deadlyHit;
     /** What players were last told, so they're only told about changes. */
     State shownState = State.CALM;
     int shownMeter;

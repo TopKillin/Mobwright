@@ -59,6 +59,13 @@ You need cheats on (or to be an admin on a server), except for `/mobwright reput
 | `/mobwright spawner place <spawner> [x y z]` | Puts an invisible spawner where you stand, or at a position |
 | `/mobwright spawner remove` | Removes the closest spawner, up to 16 blocks away |
 | `/mobwright spawner list` | Shows all spawners in this world. Click one to fill in a teleport command |
+| `/mobwright patrol add <route>` | Adds a point to a patrol route where you stand, looking the way you look. See "Patrols" |
+| `/mobwright patrol assign <route>` | The closest mob, up to 6 blocks away, walks this route from now on |
+| `/mobwright patrol stop` | The closest patrolling mob stops |
+| `/mobwright patrol wait <route> <seconds>` | How long they stand still at every point (2) |
+| `/mobwright patrol loop <route> <true or false>` | `true`: from the last point straight to the first. `false`: back the way they came |
+| `/mobwright patrol remove <route>` | Deletes a route |
+| `/mobwright patrol list` | Shows all routes in this dimension. Click one to fill in a teleport command |
 | `/mobwright npc create <id>` | Makes a new NPC where you stand and opens the editor |
 | `/mobwright npc place <id>` | Puts an NPC where you stand, looking the same way as you |
 | `/mobwright npc edit <id>` | Opens the editor. Shift + right-clicking the NPC in Creative does the same |
@@ -459,11 +466,11 @@ temple_guard:
 | Option | Meaning |
 |---|---|
 | `sight` | How many blocks away it sees you in daylight (16) |
-| `angle` | How wide it looks, in degrees (120). 360 sees all around. Right next to it, it always notices you |
+| `angle` | How wide it looks, in degrees (120). 360 sees all around. Right behind it (2.5 blocks) it still notices you, unless you sneak and don't bump into it |
 | `hearing` | How far it hears a broken block (12). Steps are quieter, running is louder, sneaking is silent |
 | `notice` | Seconds until it spots you at the edge of its sight (1.5). Closer is faster |
 | `search` | Seconds it searches for you after losing you (10) |
-| `alarm` | Friends this many blocks away join in when it spots you (12): the same faction, the same pack, or the same kind of mob |
+| `alarm` | Friends this many blocks away join in when it spots you (12): the same faction, the same pack, or the same kind of mob. Through walls it reaches half as far |
 | `sneak-attack` | Damage times this when you hit it before it spotted you (2). `1` for bosses that can't be surprised |
 
 What it sees gets less in the dark, when you sneak, when you're invisible, and when you stand in leaves or tall grass.
@@ -473,8 +480,25 @@ What it sees gets less in the dark, when you sneak, when you're invisible, and w
 - A red **!** means it spotted you. It attacks, and tells its friends.
 - An orange **?** means it lost you and searches where it last saw you. After `search` seconds it gives up.
 - Arrows and snowballs that land somewhere make a noise there, so you can lure guards away.
+- Kill one with a single hit before it spots you, and it can't warn anyone. But friends who see it fall come to look.
 
 Make a smoke bomb item with `hide`, or a noise maker with `noise`. The **Senses** tab in the editor has the same options.
+
+### Patrols
+
+Let mobs walk a route, so players can learn when it's safe to sneak past:
+
+1. Walk to where the route starts, look the way the guard should look, and type `/mobwright patrol add gate`.
+2. Do the same at every other point.
+3. Stand next to a mob and type `/mobwright patrol assign gate`.
+
+A route with only one point is a guard post: the mob stands there and looks that way. Patrolling mobs stop for a fight or a
+noise and go on with their route afterwards. If they can't reach a point for 10 seconds, they try the next one. They don't
+open doors unless that kind of mob can, and they never despawn.
+
+Several mobs can walk the same route. Routes are saved in the world, not in the files. It works for normal mobs too, but not
+for NPCs, mobs that don't walk like slimes, or villagers, piglins and others that plan their own day. Mobs from a spawner
+have to be assigned one by one.
 
 ### Boss phases
 

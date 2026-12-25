@@ -3,6 +3,7 @@ package com.example.mobwright.mob;
 import com.example.mobwright.ModAttachments;
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.network.PlayAnimationPayload;
+import com.example.mobwright.patrol.Patrol;
 import com.example.mobwright.skill.SkillRunner;
 import com.example.mobwright.skill.Trigger;
 import net.minecraft.ChatFormatting;
@@ -70,8 +71,12 @@ public final class MobEvents {
     @SubscribeEvent
     static void onJoinLevel(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide || !(event.getEntity() instanceof Mob mob)) return;
-        if (Mobs.dataOf(mob) != null) Mobs.prepare(mob);
-        else Packs.addGoals(mob);
+        if (Mobs.dataOf(mob) != null) {
+            Mobs.prepare(mob);
+        } else {
+            Packs.addGoals(mob);
+            Patrol.addGoals(mob);
+        }
     }
 
     // ------------------------------------------------------------------ skills

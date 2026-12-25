@@ -46,7 +46,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /** /mobwright spawn, list and reload. The rest is in {@link ItemCommand}, {@link SpawnerCommand},
- * {@link SpawningCommand}, {@link NpcCommand}, {@link TaskCommand} and {@link FactionCommand}. */
+ * {@link SpawningCommand}, {@link PatrolCommand}, {@link NpcCommand}, {@link TaskCommand} and {@link FactionCommand}. */
 @EventBusSubscriber(modid = MobwrightMod.MODID)
 public final class MobwrightCommand {
     private static final int MAX_PROBLEMS_SHOWN = 10;
@@ -86,6 +86,7 @@ public final class MobwrightCommand {
                 .then(ItemCommand.build())
                 .then(SpawnerCommand.build())
                 .then(SpawningCommand.build())
+                .then(PatrolCommand.build())
                 .then(NpcCommand.build())
                 .then(TaskCommand.build(event.getBuildContext()))
                 .then(TaskCommand.buildBuilding())

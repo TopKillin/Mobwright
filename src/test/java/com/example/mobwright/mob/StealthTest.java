@@ -2,11 +2,13 @@ package com.example.mobwright.mob;
 
 import com.example.mobwright.stealth.Awareness;
 import com.example.mobwright.stealth.Stealth;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.testframework.junit.EphemeralTestServerProvider;
@@ -138,6 +140,104 @@ class StealthTest {
             assertEquals(8, guard.getHealth(), 0.6, "a normal hit");
         });
         assertTrue(game.<Boolean>call(level -> guard.hasEffect(MobEffects.MOVEMENT_SPEED)), "if: { spotted: true }");
+    }
+
+    @Test
+    void sneakingRightBehindItIsNotNoticed() {
+        Mob guard = still("guard", SPOT);
+        Player player = game.addPlayer(SPOT.add(0, 0, -40));
+        game.run(level -> {
+            sneak(player);
+            player.moveTo(SPOT.add(0, 0, -1.5));
+        });
+        game.ticks(20);
+        assertEquals(Awareness.State.CALM, state(guard), "close enough for a sword");
+        game.run(level -> player.moveTo(SPOT.add(0, 0, -0.3)));
+        game.ticks(4);
+        assertEquals(Awareness.State.ALERT, state(guard), "bumped into it");
+    }
+
+    @Test
+    void standingRightBehindItIsNoticedButNotThroughAWall() {
+        try {
+            game.run(level -> {
+                for (int x = 6; x <= 10; x++) {
+                    for (int y = -60; y <= -57; y++) level.setBlockAndUpdate(new BlockPos(x, y, 7), Blocks.STONE.defaultBlockState());
+                }
+            });
+            Mob guard = still("guard", SPOT);
+            game.addPlayer(SPOT.add(0, 0, -2));
+            game.ticks(20);
+            assertEquals(Awareness.State.CALM, state(guard), "there's a wall in between");
+        } finally {
+            game.run(level -> {
+                for (int x = 6; x <= 10; x++) {
+                    for (int y = -60; y <= -57; y++) level.setBlockAndUpdate(new BlockPos(x, y, 7), Blocks.AIR.defaultBlockState());
+                }
+            });
+        }
+        Mob other = still("guard", SPOT.add(20, 0, 0));
+        game.addPlayer(SPOT.add(20, 0, -2));
+        game.ticks(6);
+        assertEquals(Awareness.State.ALERT, state(other));
+    }
+
+    @Test
+    void aSilentKillWarnsNobody() {
+        Mob guard = still("guard", SPOT);
+        Mob facingAway = still("guard", SPOT.add(0, 0, 5));
+        Mob watching = still("guard", SPOT.add(3, 0, -5));
+        Player player = game.addPlayer(SPOT.add(0, 0, -40));
+        game.run(level -> {
+            sneak(player);
+            player.moveTo(SPOT.add(0, 0, -1.5));
+            guard.hurt(level.damageSources().playerAttack(player), 100);
+            assertFalse(guard.isAlive());
+            assertEquals(Awareness.State.CALM, Stealth.awarenessOf(facingAway).state(), "didn't see it");
+            assertEquals(Awareness.State.SUSPICIOUS, Stealth.awarenessOf(watching).state(), "saw it fall");
+            assertNull(watching.getTarget(), "but doesn't know who did it");
+            assertEquals(guard.position(), Stealth.awarenessOf(watching).lookAt());
+        });
+    }
+
+    @Test
+    void aSurvivorWarnsItsFriends() {
+        Mob guard = still("guard", SPOT);
+        Mob friend = still("guard", SPOT.add(0, 0, 5));
+        Player player = game.addPlayer(SPOT.add(0, 0, -40));
+        game.run(level -> {
+            sneak(player);
+            player.moveTo(SPOT.add(0, 0, -1.5));
+            guard.hurt(level.damageSources().playerAttack(player), 2);
+            assertEquals(Awareness.State.ALERT, Stealth.awarenessOf(guard).state());
+            assertEquals(Awareness.State.ALERT, Stealth.awarenessOf(friend).state());
+        });
+    }
+
+    @Test
+    void walksToANoiseWithItsOwnGoalsToo() throws Exception {
+        assertEquals(List.of(), game.load("""
+                guard:
+                  base: zombie
+                  fire-proof: true
+                  despawn: false
+                  senses: { search: 30 }
+                  goals: [ melee, stroll, look-around ]
+                """).problems());
+        Mob guard = game.call(level -> Mobs.spawnAny(level, "guard", SPOT, 0));
+        game.ticks(5);
+        Vec3 noise = SPOT.add(0, 0, 7);
+        game.run(level -> Stealth.noise(level, noise, 1, null));
+        assertTrue(waitFor(400, level -> guard.position().distanceTo(noise) <= 2.5), "it goes to look");
+    }
+
+    /** Checks every tick, because the test server runs much faster than a normal one. */
+    private boolean waitFor(int ticks, java.util.function.Predicate<net.minecraft.server.level.ServerLevel> done) {
+        for (int i = 0; i < ticks; i++) {
+            if (game.<Boolean>call(done::test)) return true;
+            game.ticks(1);
+        }
+        return false;
     }
 
     @Test

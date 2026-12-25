@@ -64,6 +64,9 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
         Maker read(ConfigNode options, GameLookup lookup, double meleeDamage);
     }
 
+    /** Goals that come from something else than the "goals" and "targets" in the file. They always stay. */
+    public interface Extra {}
+
     /** @param mainOption so "melee: 1.2" works as well as "melee: { speed: 1.2 }" */
     private record Type(String mainOption, Reader reader) {}
 
@@ -195,6 +198,17 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
 
     public static Set<String> targetNames() { return TARGETS.keySet(); }
 
+    /**
+     * How important a goal of ours is for this mob. Mobs with their own list need another number, or strolling around
+     * would come first.
+     *
+     * @param normally for mobs that still have their normal goals
+     */
+    public static int extraPriority(Mob mob, int normally) {
+        MobDefinition definition = Mobs.definitionOf(mob);
+        return definition != null && definition.ai().replacesGoals() ? normally - 2 * FAR : normally;
+    }
+
     /** True if the file gives it an attack, even if the normal mob has none. */
     boolean replacesGoals() { return goals != null; }
 
@@ -228,7 +242,7 @@ public record MobAi(@Nullable List<Maker> goals, @Nullable List<Maker> targets, 
             void removeOthers(GoalSelector selector) {
                 if (!onlyOurs || selector.getAvailableGoals().size() == added.size()) return;
                 for (WrappedGoal goal : List.copyOf(selector.getAvailableGoals())) {
-                    if (added.contains(goal.getGoal())) continue;
+                    if (goal.getGoal() instanceof Extra || added.contains(goal.getGoal())) continue;
                     removed.add(goal);
                     selector.removeGoal(goal.getGoal());
                 }

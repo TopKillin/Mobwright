@@ -3,6 +3,7 @@ package com.example.mobwright.stealth;
 import com.example.mobwright.ModAttachments;
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.faction.Factions;
+import com.example.mobwright.mob.MobAi;
 import com.example.mobwright.mob.MobData;
 import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.mob.Minions;
@@ -26,10 +27,12 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.VanillaGameEvent;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
@@ -52,7 +55,7 @@ import java.util.UUID;
 @EventBusSubscriber(modid = MobwrightMod.MODID)
 public final class Stealth {
     private static final int EVERY = 2;
-    /** This close it notices you whichever way it looks. */
+    /** This close it notices you whichever way it looks, unless you sneak. */
     private static final double FEELS = 2.5;
     /** Ticks without seeing the one it fights before it starts searching. */
     private static final int LOSES_SIGHT = 60;
@@ -103,6 +106,12 @@ public final class Stealth {
     private static void update(Mob mob, Senses senses) {
         Awareness awareness = awarenessOf(mob);
         ServerLevel level = (ServerLevel) mob.level();
+        if (awareness.deadlyHit != null) {
+            // It should have died, but something saved it, like a totem. So now it knows after all.
+            Player attacker = level.getPlayerByUUID(awareness.deadlyHit);
+            awareness.deadlyHit = null;
+            if (attacker != null && !ignores(attacker)) spot(mob, senses, attacker, true);
+        }
         boolean sawSpotted = false;
         Set<UUID> seen = new HashSet<>();
         for (Player player : level.players()) {
@@ -160,16 +169,16 @@ public final class Stealth {
     }
 
     /**
-     * How far away it can see this player right now, or 0 if it can't. Only things in front of it count, except right
-     * next to it. Darkness, sneaking, invisibility and standing in leaves or tall grass make it shorter.
+     * How far away it can see this player right now, or 0 if it can't. Only things in front of it count, except someone
+     * right behind it who isn't sneaking, or who bumps into it. Darkness, sneaking, invisibility and standing in leaves or
+     * tall grass make it shorter.
      */
     static double seeRange(Mob mob, Senses senses, Player player) {
         if (ignores(player) || !player.isAlive()) return 0;
-        Vec3 toPlayer = player.getEyePosition().subtract(mob.getEyePosition());
-        if (senses.angle() < 360) {
-            Vec3 looking = Vec3.directionFromRotation(mob.getXRot(), mob.getYHeadRot());
-            double degrees = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, looking.dot(toPlayer.normalize())))));
-            if (degrees > senses.angle() / 2) return toPlayer.length() <= FEELS ? FEELS : 0;
+        if (!looksTowards(mob, senses, player.getEyePosition())) {
+            boolean near = player.isCrouching() ? mob.getBoundingBox().inflate(0.1).intersects(player.getBoundingBox())
+                    : player.getEyePosition().distanceTo(mob.getEyePosition()) <= FEELS;
+            return near && mob.getSensing().hasLineOfSight(player) ? FEELS : 0;
         }
         if (!mob.getSensing().hasLineOfSight(player)) return 0;
         double range = senses.sight();
@@ -179,6 +188,14 @@ public final class Stealth {
         range *= player.getVisibilityPercent(mob); // invisibility, and a mob head of its kind
         if (inCover(player)) range *= 0.5;
         return Math.max(range, FEELS);
+    }
+
+    /** Whether this place is in front of it. There may be a wall in between. */
+    private static boolean looksTowards(Mob mob, Senses senses, Vec3 where) {
+        if (senses.angle() >= 360) return true;
+        Vec3 looking = Vec3.directionFromRotation(mob.getXRot(), mob.getYHeadRot());
+        double cosine = looking.dot(where.subtract(mob.getEyePosition()).normalize());
+        return Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, cosine)))) <= senses.angle() / 2;
     }
 
     /** Standing in leaves, tall grass, flowers or vines. */
@@ -218,6 +235,8 @@ public final class Stealth {
         if (!alarm || senses.alarm() <= 0) return;
         for (Mob friend : mob.level().getEntitiesOfClass(Mob.class, mob.getBoundingBox().inflate(senses.alarm()),
                 other -> other != mob && other.isAlive() && areFriends(mob, other))) {
+            // It shouts, and walls muffle that.
+            if (friend.distanceTo(mob) > senses.alarm() / 2 && !friend.hasLineOfSight(mob)) continue;
             Senses theirs = sensesOf(friend);
             if (theirs != null) spot(friend, theirs, player, false);
             else if (friend.getTarget() == null && friend.canAttack(player)) friend.setTarget(player);
@@ -260,7 +279,7 @@ public final class Stealth {
         if (!spotted) event.setCanceled(true);
     }
 
-    /** A hit from someone it hasn't spotted does extra damage, and then it has spotted them. */
+    /** A hit from someone it hasn't spotted does extra damage. */
     @SubscribeEvent
     static void onIncomingDamage(LivingIncomingDamageEvent event) {
         if (!(event.getEntity() instanceof Mob mob) || !(event.getSource().getEntity() instanceof Player player)) return;
@@ -274,7 +293,45 @@ public final class Stealth {
             level.sendParticles(ParticleTypes.CRIT, mob.getX(), mob.getY(0.6), mob.getZ(), 20, 0.3, 0.4, 0.3, 0.3);
             level.playSound(null, mob.getX(), mob.getY(), mob.getZ(), SoundEvents.PLAYER_ATTACK_CRIT, player.getSoundSource(), 1, 0.7f);
         }
-        if (!player.isCreative() && !player.isSpectator()) spot(mob, senses, player, true);
+    }
+
+    /**
+     * Whoever survives a hit knows who did it, and tells its friends. One that dies before it spotted anyone can't, but
+     * friends who see it fall come to look. First in line, so "when: hurt" skills already know it's spotted.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    static void onDamaged(LivingDamageEvent.Post event) {
+        if (!(event.getEntity() instanceof Mob mob) || !(event.getSource().getEntity() instanceof Player player)) return;
+        if (mob.level().isClientSide || player.isCreative() || player.isSpectator()) return;
+        Senses senses = sensesOf(mob);
+        if (senses == null) return;
+        if (mob.getHealth() > 0) {
+            spot(mob, senses, player, true);
+        } else if (awarenessOf(mob).state != Awareness.State.ALERT) {
+            awarenessOf(mob).deadlyHit = player.getUUID();
+            showBody(mob);
+        }
+    }
+
+    /** Friends who see this mob die come to look, without knowing who did it. */
+    private static void showBody(Mob dead) {
+        for (Mob friend : dead.level().getEntitiesOfClass(Mob.class, dead.getBoundingBox().inflate(FAR),
+                other -> other != dead && other.isAlive() && areFriends(dead, other))) {
+            Senses senses = sensesOf(friend);
+            if (senses == null || friend.distanceTo(dead) > senses.sight()) continue;
+            if (awarenessOf(friend).state == Awareness.State.ALERT) continue;
+            if (!looksTowards(friend, senses, dead.getEyePosition()) || !friend.hasLineOfSight(dead)) continue;
+            comeLook(friend, senses, dead.position());
+        }
+    }
+
+    /** It goes to have a look there. */
+    private static void comeLook(Mob mob, Senses senses, Vec3 where) {
+        Awareness awareness = awarenessOf(mob);
+        if (awareness.state == Awareness.State.CALM) awareness.state = Awareness.State.SUSPICIOUS;
+        awareness.lookAt = where;
+        awareness.timer = senses.search();
+        sync(mob, awareness);
     }
 
     // ------------------------------------------------------------------ hearing
@@ -320,10 +377,7 @@ public final class Stealth {
                     continue;
                 }
             }
-            if (awareness.state == Awareness.State.CALM) awareness.state = Awareness.State.SUSPICIOUS;
-            awareness.lookAt = where;
-            awareness.timer = senses.search();
-            sync(mob, awareness);
+            comeLook(mob, senses, where);
         }
     }
 
@@ -370,11 +424,11 @@ public final class Stealth {
         for (WrappedGoal goal : List.copyOf(mob.goalSelector.getAvailableGoals())) {
             if (goal.getGoal() instanceof Investigate) mob.goalSelector.removeGoal(goal.getGoal());
         }
-        if (sensesOf(mob) != null) mob.goalSelector.addGoal(1, new Investigate(mob));
+        if (sensesOf(mob) != null) mob.goalSelector.addGoal(MobAi.extraPriority(mob, 1), new Investigate(mob));
     }
 
     /** Walks to a noise or to where it last saw someone, and looks around there. */
-    private static final class Investigate extends Goal {
+    private static final class Investigate extends Goal implements MobAi.Extra {
         private final Mob mob;
         private int wait;
         private int lookAround;
