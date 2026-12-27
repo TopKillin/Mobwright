@@ -11,6 +11,6 @@ treasure:
   pick: 1
   drops:
     - { item: gold_ingot, amount: 2-5, weight: 6 }
-    - { item: hunters_stew, weight: 3 }
-    - { item: wolf_whistle, weight: 2 }
+    - { item: rabbit_stew, weight: 3 }
+    - { item: goat_horn, weight: 2 }
     - { item: diamond, weight: 1 }

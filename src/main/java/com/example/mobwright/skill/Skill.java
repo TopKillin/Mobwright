@@ -48,12 +48,11 @@ public record Skill(String key, @Nullable Trigger trigger, int every, @Nullable 
     /** Reads the {@code skills} list of a mob. */
     public static List<Skill> parseForMob(ConfigNode mob, GameLookup lookup) { return parseAll(mob, lookup, "", Trigger.FOR_MOBS); }
 
-    /** Reads the {@code skills} list of an item. */
-    public static List<Skill> parseForItem(String id, ConfigNode item, GameLookup lookup) {
-        for (ConfigNode skill : item.items("skills")) {
-            if (skill.has("once")) skill.get("once").error("'once' only works for mobs. Use a cooldown instead");
-        }
-        return parseAll(item, lookup, "item/" + id + "/", Trigger.FOR_ITEMS);
+    /** Reads one skill of an item from the Itemwright mod. */
+    @Nullable
+    public static Skill parseForItem(String item, int number, ConfigNode skill, GameLookup lookup) {
+        if (skill.has("once")) skill.get("once").error("'once' only works for mobs. Use a cooldown instead");
+        return parse("item/" + item + "/", number, skill, lookup, Trigger.FOR_ITEMS);
     }
 
     private static List<Skill> parseAll(ConfigNode owner, GameLookup lookup, String keyStart, List<Trigger> allowed) {

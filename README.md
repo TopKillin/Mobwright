@@ -4,12 +4,11 @@
 folder. You need Minecraft 1.21.1 with [NeoForge](https://neoforged.net) 21.1.150 or newer. On a server, the server and every
 player need the same version. Then make a world with cheats on, type `/mobwright wand`, and right-click with it.
 
-Make your own mobs, items and NPCs: stats, gear, skills, drops, dialogs, skins and Blockbench models.
-Mobs and items are simple text files. NPCs can also be changed in the game. No Java needed.
+Make your own mobs and NPCs: stats, gear, skills, drops, dialogs, skins and Blockbench models.
+Mobs are simple text files. NPCs can also be changed in the game. No Java needed.
 
 **What works now:** custom mobs with skills, boss phases, projectiles, minions, their own behaviour and threat; shared
-skills; drops, Blockbench models, boss bars and spawners; mobs that appear in the world by themselves; custom items with
-stats and skills; shared drop tables and rewards for everyone who helped; mobs that cast spells from the MagicSpells mod;
+skills; drops, Blockbench models, boss bars and spawners; mobs that appear in the world by themselves; shared drop tables and rewards for everyone who helped; mobs that cast spells from the MagicSpells mod;
 factions and reputation; a wand to make and change mobs and NPCs in the game; and NPCs with skins, dialogs and jobs: traders, guards, followers, and workers
 who farm, cut trees, mine, carry things and build houses.
 **Later:** quests, leaders and settlements.
@@ -53,8 +52,6 @@ You need cheats on (or to be an admin on a server), except for `/mobwright reput
 | `/mobwright list` | Shows all your mobs. Click one to fill in the spawn command |
 | `/mobwright list <mod>` | Shows all mobs from another mod, or from Minecraft itself: `/mobwright list minecraft` |
 | `/mobwright reload` | Reads the files again and shows any mistakes, with line numbers |
-| `/mobwright item give <player> <item> [amount]` | Gives one of your items. `@s` is yourself |
-| `/mobwright item list` | Shows all items. Click one to fill in the give command |
 | `/mobwright spawning` | Shows which spawn rules work where you stand, and what's wrong for the others |
 | `/mobwright spawner place <spawner> [x y z]` | Puts an invisible spawner where you stand, or at a position |
 | `/mobwright spawner remove` | Removes the closest spawner, up to 16 blocks away |
@@ -89,7 +86,6 @@ The first start creates this folder with examples in it:
 ```
 run/config/mobwright/mobs/      ← mob files, ending in .yml
 run/config/mobwright/skills/    ← skills that any mob can use
-run/config/mobwright/items/     ← items
 run/config/mobwright/drops/     ← drop tables that several mobs can use
 run/config/mobwright/natural-spawns/  ← where mobs appear by themselves
 run/config/mobwright/factions/  ← factions
@@ -712,68 +708,32 @@ goblins_for_zombies:
 Nothing is coming? Go to a place where it should work and type `/mobwright spawning`. It tells you what's wrong for each
 rule. New mobs never appear on Peaceful (if they're monsters) or when the game rule `doMobSpawning` is off.
 
-## 6. Items
+## 6. Custom items
 
-Items are in `config/mobwright/items/`. Get one with `/mobwright item give @s thunder_axe`.
+Your own items come from a separate mod: [Itemwright](https://github.com/TopKillin/Itemwright). Install it next to Mobwright and:
+
+- use the id of an item everywhere one is asked for: drops, equipment, `give`, trades. For example
+  `drops: [ { item: thunder_axe, chance: 5% } ]`. If a normal item has the same name, write `itemwright:thunder_axe`
+- items can use the skills from this README, with `do:`
 
 ```yaml
-thunder_axe:
-  item: iron_axe
-  name: "&bThunder Axe"
-  lore:
-    - "&7It hums a little."
-  stats: { damage: 10, attack-speed: 0.9, health: 4, speed: 5% }
-  enchantments: { unbreaking: 3 }
+healing_wand:
+  item: stick
   skills:
     - when: use                  # right-click
       cooldown: 10
-      target: { looking-at: 24 }
-      do:
-        - lightning: true
-    - when: kill
       target: self
       do:
-        - heal: 2
+        - heal: 6
 ```
 
-Use the id everywhere an item is asked for: drops, equipment, `give`, trades. Mobs that hold or wear such an item use its
-skills too.
+In skills of items, "it" is whoever uses the item. `target` is who you just hit, or else who you look at.
+`take: healing_wand` uses one up. `phase`, `threat`, `animation`, `stats`, `equip` and `vanish` only work for mobs.
+Mobs that hold or wear such an item use its skills too.
 
-| Option | Meaning |
-|---|---|
-| `item` | The normal item it's made from. The only one you need |
-| `name`, `lore` | The name, and lines of text under it |
-| `stats` | See below |
-| `enchantments` | Like `{ sharpness: 3 }`. Higher than normal is fine |
-| `durability`, `unbreakable` | How many uses it lasts, or `unbreakable: true` |
-| `glow` | `true` to shine like something enchanted, `false` to never do that |
-| `rarity` | `common`, `uncommon`, `rare` or `epic`. The color of a name without a color |
-| `color` | For leather armor, like `"#ff8800"` |
-| `model-data` | The number that resource packs use to give it another look |
-| `fire-proof` | `true`: doesn't burn in lava |
-| `food` | `food: 4`, or `{ hunger: 4, saturation: 5, seconds: 1.6, always: true }`. Makes anything edible |
-| `skills` | The same as for mobs, with the differences below |
-
-**Stats** count while you hold it, or wear it if it's something to wear. They are `damage`, `attack-speed`, `health`,
-`armor`, `armor-toughness`, `knockback-resistance`, `speed`, `jump`, `reach`, `mining-speed`, `luck`, `scale`, and others
-with `attributes: { generic.step_height: 1 }`. For a weapon, `damage: 10` is the number you see on the item. With most
-others you write what is added: a player has 20 health and 0.1 speed. `speed: 10%` is easier: that makes you 10% faster.
-
-**Skills of items** can use these for `when`:
-
-| | |
-|---|---|
-| `use` | You right-clicked with it. The item then doesn't do its normal thing any more |
-| `consume` | You ate or drank it. Without a `target` it happens to you |
-| `attack`, `hurt`, `kill`, `timer` | The same as for mobs, while you hold or wear it |
-
-- In skills of items, "it" is whoever uses the item. `target` is who you just hit, or else who you look at.
-- `use` has a `cooldown` of half a second if you don't write one. The time left shows above your hotbar.
-- `take: thunder_axe` uses one up.
-- `phase`, `threat`, `animation`, `stats`, `equip` and `vanish` only work for mobs.
-- When you change an item in the file, the ones in players' inventories change too. They keep their damage and the
-  enchantments and name a player gave them. Items in chests change when someone takes them out.
-- Custom items made from blocks can't be placed. In crafting, the game sees the normal item they're made from.
+> **Made items with Mobwright beta 5 or older?** They're not lost. Install Itemwright, and the first start copies your files
+> from `config/mobwright/items/` to `config/itemwright/items/`. Items in your worlds keep working. Without Itemwright they stay
+> what they look like, but without skills. `/mobwright item give` is now `/itemwright give`.
 
 ## 7. Drops and rewards
 
@@ -787,7 +747,7 @@ goblin_treasure:
   pick: 1-2
   drops:
     - { item: gold_ingot, amount: 3-6, weight: 5 }
-    - { item: thunder_axe, weight: 1 }
+    - { item: diamond_axe, weight: 1 }
     - { nothing: true, weight: 2 }
 ```
 
@@ -1075,7 +1035,7 @@ With `attach` you can put things on any bone:
 
 ```yaml
   attach:
-    right_hand: { item: ember_blade, scale: 1.4 }              # only looks: it isn't really holding it
+    right_hand: { item: golden_sword, scale: 1.4 }             # only looks: it isn't really holding it
     back: { item: shield, rotate: [0, 180, 0], move: [0, 4, -3] }
     tail: hand                                                 # whatever it holds, but in its tail
     head: [ head, { particle: flame, move: [0, 10, 0] } ]      # its hat, and fire on top

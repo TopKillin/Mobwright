@@ -5,7 +5,6 @@ import com.example.mobwright.ModAttachments;
 import com.example.mobwright.config.Range;
 import com.example.mobwright.drop.DropTable;
 import com.example.mobwright.faction.Faction;
-import com.example.mobwright.item.ItemDefinition;
 import com.example.mobwright.model.ModelFiles;
 import com.example.mobwright.model.ModelLook;
 import com.example.mobwright.model.SharedFiles;
@@ -68,8 +67,6 @@ public final class Mobs {
     /** The skills any mob can use. */
     public static Map<String, Skill.Shared> skills() { return lastLoad.skills(); }
 
-    public static Map<String, ItemDefinition> items() { return lastLoad.items(); }
-
     /** The shared drop tables. */
     public static Map<String, DropTable> drops() { return lastLoad.drops(); }
 
@@ -92,7 +89,7 @@ public final class Mobs {
         lastLoad = MobLoader.load(folder, server.registryAccess(), lastLoad);
         BossBars.clear();
         SharedFiles.update(server, folder, lastLoad.models());
-        MobwrightMod.LOGGER.info("Loaded {} mobs, {} items, {} spawners and {} NPCs", lastLoad.mobs().size(), lastLoad.items().size(),
+        MobwrightMod.LOGGER.info("Loaded {} mobs, {} spawners and {} NPCs", lastLoad.mobs().size(),
                 lastLoad.spawners().size(), lastLoad.npcs().size());
         lastLoad.problems().forEach(problem -> MobwrightMod.LOGGER.warn("{}", problem));
         for (ServerLevel level : server.getAllLevels()) {

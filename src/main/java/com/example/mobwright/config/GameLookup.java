@@ -1,5 +1,6 @@
 package com.example.mobwright.config;
 
+import com.example.mobwright.link.ItemwrightLink;
 import com.example.mobwright.model.ModelFiles;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -36,6 +37,9 @@ public final class GameLookup {
     /** The name of something from another file. Checked after all files are loaded, since it may be defined later. */
     public record Reference(ConfigNode node, String id) {}
 
+    /** Can be written in front of a custom item, for when a normal one has the same name. */
+    private static final String OURS = ItemwrightLink.MOD + ":";
+
     private final HolderLookup.Provider registries;
     private final List<Reference> mobReferences = new ArrayList<>();
     private final List<Reference> skillReferences = new ArrayList<>();
@@ -46,7 +50,7 @@ public final class GameLookup {
     private final ModelFiles models;
 
     /**
-     * @param customItems the items from config/mobwright/items. They can be used everywhere a normal item can
+     * @param customItems the items of the Itemwright mod. They can be used everywhere a normal item can
      * @param buildings   the names of the files in config/mobwright/buildings
      */
     public GameLookup(HolderLookup.Provider registries, Map<String, ItemStack> customItems, List<String> buildings, ModelFiles models) {
@@ -208,18 +212,6 @@ public final class GameLookup {
         return text == null ? null : item(node, text);
     }
 
-    /** Like {@link #item(ConfigNode)}, but custom items don't count. */
-    @Nullable
-    public ItemStack normalItem(ConfigNode node) {
-        String text = node.asText();
-        if (text == null) return null;
-        if (customItems.containsKey(text)) {
-            node.error("'" + text + "' is a custom item. Start from a normal one, like diamond_sword");
-            return null;
-        }
-        return item(node, text);
-    }
-
     /** An item with how many in front of it, like {@code 3 bread}. Just {@code bread} is one. */
     @Nullable
     public ItemStack amountOfItem(ConfigNode node) {
@@ -238,12 +230,13 @@ public final class GameLookup {
 
     @Nullable
     private ItemStack item(ConfigNode node, String text) {
-        ItemStack custom = customItems.get(text);
+        ItemStack custom = customItems.get(text.startsWith(OURS) ? text.substring(OURS.length()) : text);
         if (custom != null) return custom.copy();
         String plainId = text.split("\\[", 2)[0];
         ResourceLocation id = ResourceLocation.tryParse(plainId);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
-            node.error("there is no item called '" + plainId + "'." + closest(plainId, BuiltInRegistries.ITEM.keySet(), customItems.keySet()));
+            node.error("there is no item called '" + plainId + "'." + closest(plainId, BuiltInRegistries.ITEM.keySet(), customItems.keySet())
+                    + (ItemwrightLink.isAvailable() ? "" : " If it's a custom item: those need the Itemwright mod now"));
             return null;
         }
         try {

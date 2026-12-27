@@ -1,5 +1,6 @@
 package com.example.mobwright.editor;
 
+import com.example.mobwright.link.ItemwrightLink;
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
@@ -187,9 +188,7 @@ public final class Editing {
             Problems problems = new Problems();
             ConfigNode node = ConfigNode.parseFile("", entry, kind.label(), problems);
             if (node != null && node.get(id) != null) {
-                Map<String, ItemStack> items = new HashMap<>();
-                Mobs.items().forEach((itemId, item) -> items.put(itemId, item.stack()));
-                kind.check(id, node.get(id), new GameLookup(registries, items, Buildings.names(folder), Mobs.models()), folder);
+                kind.check(id, node.get(id), new GameLookup(registries, ItemwrightLink.items(), Buildings.names(folder), Mobs.models()), folder);
             }
             if (problems.errorCount() > 0) {
                 return problems.all().stream().filter(Problems.Problem::blocking).map(problem -> describe(id, problem)).toList();

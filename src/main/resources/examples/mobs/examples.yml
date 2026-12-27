@@ -14,7 +14,7 @@ ember_brute:
     attack: [attack, swipe]   # one of these
     spawn: rise
   attach:                     # things on its body. In front are the names of bones
-    right_hand: { item: ember_blade, scale: 1.4 }
+    right_hand: { item: golden_sword, scale: 1.4 }
     head: { particle: small_flame, move: [0, 9, 0] }
   health: 80
   damage: 9
@@ -76,8 +76,8 @@ ember_brute:
   drops:                      # these replace the zombie's normal drops
     - { item: blaze_rod, amount: 1-3, chance: 50% }
     - { item: gold_ingot, amount: 2-5 }
-    - ember_core
-    - { item: ember_blade, chance: 20% }
+    - magma_cream
+    - { item: golden_sword, chance: 20% }   # with the Itemwright mod this can be an item of your own, like ember_blade
   drops-for: each-player      # everyone who fought it gets their own drops
   min-damage-share: 5%        # but only if they did at least this much of the damage
   show-damage: true           # and it tells who did how much
@@ -132,7 +132,7 @@ brood_mother:
   drops:
     - { item: spider_eye, amount: 2-4 }
     - { item: cobweb, amount: 1-2, chance: 0.5 }
-    - { item: brood_boots, chance: 10% }
+    - { item: leather_boots, chance: 10% }
 
 # The Brood Mother's helper. It has no name, so nothing shows above its head.
 broodling:
@@ -198,7 +198,7 @@ bandit_chief:
     - { item: emerald, amount: 3-6 }
     - { table: treasure, amount: 2 }
 
-# Comes when you use a Wolf Whistle (items/examples.yml). It attacks what its master fights.
+# For the Wolf Whistle, one of the example items of the Itemwright mod. It attacks what its master fights.
 helper_wolf:
   base: wolf
   name: "&fHelper Wolf"

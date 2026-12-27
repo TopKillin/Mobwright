@@ -27,7 +27,7 @@ repositories {
 
 // A second, tiny mod that is never shipped: it opens a test world, spawns the example mobs and takes screenshots.
 // Run it with "gradlew runVisualCheck" and look in run/visual-check/screenshots.
-// It plays with the finished mod jar, just like a player would, and adds MagicSpellsNeo if that project is next to this one.
+// It plays with the finished mod jar, just like a player would, and adds MagicSpellsNeo and Itemwright if those projects are next to this one.
 sourceSets {
     visualCheck {
         compileClasspath += main.output
@@ -110,6 +110,8 @@ dependencies {
     // Gives tests a real Minecraft server that only exists in memory.
     testImplementation "net.neoforged:testframework:${neoforge_version}"
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    // Custom items are only tested if that project is next to this one.
+    testRuntimeOnly newest('../Itemwright')
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
@@ -117,9 +119,16 @@ test {
     useJUnitPlatform()
 }
 
+// The newest jar of a project next to this one, if there is one.
+def newest(String project) {
+    def jars = file("${project}/build/libs").listFiles({ File each -> each.name.endsWith('.jar') } as FileFilter)
+    return jars ? files(jars.max { it.lastModified() }) : files()
+}
+
 tasks.register('visualCheckMods', Sync) {
     from tasks.named('jar')
-    from(file('../MagicSpellsNeo/build/libs')) { include 'magicspells-*.jar' }
+    from(newest('../MagicSpellsNeo'))
+    from(newest('../Itemwright'))
     into 'run/visual-check/mods'
 }
 tasks.matching { it.name == 'runVisualCheck' }.configureEach { dependsOn 'visualCheckMods' }

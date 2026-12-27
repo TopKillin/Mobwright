@@ -22,6 +22,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import com.example.mobwright.link.ItemwrightLink;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,7 +34,7 @@ import java.util.function.Consumer;
  * Where things live:
  *  - config/   reading YAML files and describing mistakes in them
  *  - mob/      what a custom mob is, loading them, spawning them and their boss bars
- *  - item/     custom items, and running their skills
+ *  - item/     telling items apart
  *  - drop/     drop tables, and who gets what from them
  *  - npc/      NPCs: what they are, and talking to them
  *  - editor/   the wand, the manager, and saving changes from the editors. The screens themselves are in client/
@@ -43,7 +44,7 @@ import java.util.function.Consumer;
  *  - spawner/  kinds of spawners, where they stand in the world, and making them work
  *  - spawning/ mobs that appear in the world by themselves
  *  - api/      what other mods can use
- *  - link/     working together with the MagicSpells mod
+ *  - link/     working together with the Itemwright and MagicSpells mods
  *  - effect/   the models and items that skills show, like a projectile
  *  - model/    finding Blockbench files and skins, how mobs use them, and sending them to players
  *  - client/   showing models and skins, the dialog screen and the NPC editor (only used on the player's side)
@@ -68,6 +69,7 @@ public class MobwrightMod {
         ModEntities.ENTITY_TYPES.register(modEventBus);
         modEventBus.addListener(ModEntities::addAttributes);
         modEventBus.addListener(MobwrightMod::registerPayloads);
+        ItemwrightLink.start();
         copyExamples(folder());
         // Everything else uses @EventBusSubscriber classes, which NeoForge finds automatically.
     }
@@ -112,7 +114,6 @@ public class MobwrightMod {
     /** First start only: deleting an example keeps it deleted, because the folder still exists. */
     static void copyExamples(Path folder) {
         copyAll(folder.resolve("mobs"), "mobs/examples.yml");
-        copyAll(folder.resolve("items"), "items/examples.yml");
         copyAll(folder.resolve("drops"), "drops/examples.yml");
         copyAll(folder.resolve("natural-spawns"), "natural-spawns/examples.yml");
         copyAll(folder.resolve("spawners"), "spawners/examples.yml");

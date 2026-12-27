@@ -40,8 +40,8 @@ final class ItemCheck {
                 new Step(0, () -> {
                     for (String command : new String[]{"gamerule doMobSpawning false", "gamerule doDaylightCycle false", "time set 3000",
                             "weather clear", "gamemode survival @a", "clear @a", "effect clear @a", "kill @e[type=!player]", "tp @a 0.5 -60 0.5 0 5", "mobwright reload",
-                            "mobwright item give @s ember_blade", "mobwright item give @s ember_core 3", "mobwright item give @s brood_boots",
-                            "mobwright item give @s wolf_whistle 2", "mobwright item give @s hunters_stew"}) {
+                            "itemwright give @s ember_blade", "itemwright give @s ember_core 3", "itemwright give @s brood_boots",
+                            "itemwright give @s wolf_whistle 2", "itemwright give @s hunters_stew"}) {
                         check.command(command);
                     }
                 }),

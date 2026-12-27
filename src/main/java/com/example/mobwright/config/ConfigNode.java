@@ -82,6 +82,10 @@ public final class ConfigNode {
         return node;
     }
 
+    /** A piece of a file that another mod is reading. Null for an empty value. */
+    @Nullable
+    public static ConfigNode of(Node node, Problems problems, String file, String where) { return wrap(node, problems, file, where, new ArrayList<>()); }
+
     private static String explain(MarkedYAMLException e, String text, int line) {
         String[] lines = text.split("\n", -1);
         if (line > 0 && line <= lines.length && lines[line - 1].matches("^ *\t.*")) {

@@ -6,7 +6,7 @@ import com.example.mobwright.config.Suggest;
 import com.example.mobwright.config.YamlFolder;
 import com.example.mobwright.drop.DropTable;
 import com.example.mobwright.faction.Faction;
-import com.example.mobwright.item.ItemDefinition;
+import com.example.mobwright.link.ItemwrightLink;
 import com.example.mobwright.model.ModelFiles;
 import com.example.mobwright.model.SkinFiles;
 import com.example.mobwright.npc.NpcDefinition;
@@ -17,24 +17,26 @@ import com.example.mobwright.work.Buildings;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Reads everything in config/mobwright: the mobs, the items, the NPCs and so on, and whether they fit together. */
+/** Reads everything in config/mobwright: the mobs, the NPCs and so on, and whether they fit together. */
 public final class MobLoader {
     /** @param keptOld entries whose new version was broken, so the previous one is still in use */
     public record Result(Map<String, MobDefinition> mobs, Map<String, SpawnerDefinition> spawners,
                          Map<String, NpcDefinition> npcs, Map<String, Faction> factions, Map<String, Skill.Shared> skills,
-                         Map<String, ItemDefinition> items, Map<String, DropTable> drops, Map<String, SpawnRule> spawnRules,
+                         Map<String, DropTable> drops, Map<String, SpawnRule> spawnRules,
                          ModelFiles models, List<Problems.Problem> problems, List<String> keptOld) {
         public static final Result EMPTY = new Result(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
-                Map.of(), Map.of(), Map.of(), ModelFiles.NONE, List.of(), List.of());
+                Map.of(), Map.of(), ModelFiles.NONE, List.of(), List.of());
+
+        private Result with(List<Problems.Problem> found) {
+            return new Result(mobs, spawners, npcs, factions, skills, drops, spawnRules, models, found, keptOld);
+        }
     }
 
     /** @param previous what's in use now */
@@ -43,17 +45,10 @@ public final class MobLoader {
         ModelFiles models = ModelFiles.scan(folder.resolve("models"));
         List<String> keptOld = new ArrayList<>();
 
-        // Items first, since everything else can use them. Their skills can use other items as well, so we read them twice.
-        // The first time is only to know which ones there are. What's wrong with them is reported the second time.
-        Map<String, ItemStack> stacks = new HashMap<>();
-        GameLookup firstLook = new GameLookup(registries, Map.of(), List.of(), models);
-        YamlFolder.load(folder, "items", "item", new Problems(), previous.items(), ItemDefinition::file, new ArrayList<>(),
-                (id, node) -> ItemDefinition.parse(id, node, firstLook, false)).forEach((id, item) -> stacks.put(id, item.stack()));
-        GameLookup lookup = new GameLookup(registries, stacks, Buildings.names(folder), models);
-        Map<String, ItemDefinition> items = YamlFolder.load(folder, "items", "item", problems, previous.items(),
-                ItemDefinition::file, keptOld, (id, node) -> ItemDefinition.parse(id, node, lookup, true));
-        stacks.clear();
-        items.forEach((id, item) -> stacks.put(id, item.stack()));
+        if (!ItemwrightLink.isAvailable() && hasFiles(folder.resolve("items"))) {
+            problems.warn("items", 0, "", "custom items need the Itemwright mod now. With that installed, these files are copied to config/itemwright/items");
+        }
+        GameLookup lookup = new GameLookup(registries, ItemwrightLink.items(), Buildings.names(folder), models);
 
         Map<String, DropTable> drops = YamlFolder.load(folder, "drops", "drop table", problems, previous.drops(),
                 DropTable::file, keptOld, (id, node) -> DropTable.parse(node, lookup));
@@ -72,18 +67,29 @@ public final class MobLoader {
         Map<String, NpcDefinition> npcs = YamlFolder.load(folder, "npcs", "npc", problems, previous.npcs(),
                 NpcDefinition::file, keptOld, (id, node) -> NpcDefinition.parse(id, node, lookup, skins));
 
+        Result result = new Result(Map.copyOf(mobs), Map.copyOf(spawners), Map.copyOf(npcs), Map.copyOf(factions), Map.copyOf(skills),
+                Map.copyOf(drops), Map.copyOf(spawnRules), models, List.of(), List.copyOf(keptOld));
+        checkReferences(lookup, result);
+        return result.with(problems.all());
+    }
+
+    /** Warns about everything this lookup was asked for that isn't there. */
+    public static void checkReferences(GameLookup lookup, Result loaded) {
         for (GameLookup.Reference reference : lookup.mobReferences()) {
-            if (mobs.containsKey(reference.id())) continue;
+            if (loaded.mobs().containsKey(reference.id())) continue;
             ResourceLocation vanilla = ResourceLocation.tryParse(reference.id());
             if (vanilla != null && BuiltInRegistries.ENTITY_TYPE.containsKey(vanilla)) continue;
             reference.node().warn("there is no mob called '" + reference.id() + "'."
-                    + GameLookup.closest(reference.id(), BuiltInRegistries.ENTITY_TYPE.keySet(), mobs.keySet()));
+                    + GameLookup.closest(reference.id(), BuiltInRegistries.ENTITY_TYPE.keySet(), loaded.mobs().keySet()));
         }
-        warnAboutMissing(lookup.skillReferences(), skills.keySet(), "skill", " in config/mobwright/skills");
-        warnAboutMissing(lookup.factionReferences(), factions.keySet(), "faction", "");
-        warnAboutMissing(lookup.dropReferences(), drops.keySet(), "drop table", " in config/mobwright/drops");
-        return new Result(Map.copyOf(mobs), Map.copyOf(spawners), Map.copyOf(npcs), Map.copyOf(factions), Map.copyOf(skills),
-                Map.copyOf(items), Map.copyOf(drops), Map.copyOf(spawnRules), models, problems.all(), List.copyOf(keptOld));
+        warnAboutMissing(lookup.skillReferences(), loaded.skills().keySet(), "skill", " in config/mobwright/skills");
+        warnAboutMissing(lookup.factionReferences(), loaded.factions().keySet(), "faction", "");
+        warnAboutMissing(lookup.dropReferences(), loaded.drops().keySet(), "drop table", " in config/mobwright/drops");
+    }
+
+    private static boolean hasFiles(Path folder) {
+        String[] files = folder.toFile().list();
+        return files != null && files.length > 0;
     }
 
     private static void warnAboutMissing(List<GameLookup.Reference> references, Set<String> known, String kind, String where) {

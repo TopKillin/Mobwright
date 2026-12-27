@@ -1,7 +1,7 @@
 package com.example.mobwright.mob;
 
 import com.example.mobwright.item.CustomItems;
-import com.example.mobwright.item.ItemDefinition;
+import com.example.mobwright.link.ItemwrightLink;
 import com.example.mobwright.spawning.SpawnRule;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -37,6 +37,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Custom items, shared drop tables, rewards per player and natural spawning. */
 @ExtendWith(EphemeralTestServerProvider.class)
@@ -66,6 +67,28 @@ class ItemAndDropTest {
 
     private void load(String mobs) throws Exception { assertEquals(List.of(), game.load(mobs).problems()); }
 
+    /** Items first, then the mobs that use them. Answers what's wrong with the items. */
+    private List<String> loadItems(String items, String mobs) throws Exception {
+        assumeTrue(ItemwrightLink.isAvailable(), "Itemwright isn't next to this project");
+        write("items", items);
+        write("mobs", mobs);
+        game.run(level -> {
+            Mobs.reload(level.getServer(), folder);
+            try {
+                Class.forName("com.example.itemwright.api.ItemwrightApi").getMethod("reload", MinecraftServer.class, Path.class).invoke(null, level.getServer(), folder);
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+        assertEquals(List.of(), Mobs.lastLoad().problems());
+        return ItemwrightLink.problems();
+    }
+
+    private void assertItemProblem(String yaml, String words) throws Exception {
+        String problems = loadItems(yaml, "").toString();
+        assertTrue(problems.contains(words), () -> "'" + words + "' isn't in: " + problems);
+    }
+
     private void assertProblem(String kind, String yaml, String words) throws Exception {
         write(kind, yaml);
         String problems = game.load("").problems().toString();
@@ -73,7 +96,7 @@ class ItemAndDropTest {
         Files.delete(folder.resolve(kind + "/test.yml"));
     }
 
-    private static ItemStack item(String id) { return Mobs.items().get(id).stack().copy(); }
+    private static ItemStack item(String id) { return ItemwrightLink.items().get(id); }
 
     private Mob spawn(String id, Vec3 spot) {
         return game.call(level -> {
@@ -100,45 +123,28 @@ class ItemAndDropTest {
     // ------------------------------------------------------------------ items
 
     @Test
-    void itemsGetWhatTheFileSays() throws Exception {
-        write("items", """
-                big_sword:
-                  item: iron_sword
-                  name: "&cBig Sword"
-                  lore: [ one, "&btwo" ]
-                  stats: { damage: 12, attack-speed: 1, health: 10, speed: 50% }
-                  enchantments: { sharpness: 7 }
-                  durability: 99
-                  rarity: rare
-                cap:
-                  item: leather_helmet
-                  color: "#ff0000"
-                  stats: { armor: 5 }
-                """);
-        load("""
+    void mobsUseCustomItems() throws Exception {
+        assertEquals(List.of(), loadItems("big_sword:\n  item: iron_sword\n  stats: { damage: 12 }\n", """
                 knight:
                   base: zombie
-                  equipment: { hand: big_sword, head: cap }
-                """);
+                  equipment: { hand: big_sword }
+                  drops: [ big_sword, "itemwright:big_sword" ]
+                """));
         Mob knight = spawn("knight", SPOT);
         game.ticks(3);
         game.run(level -> {
-            ItemStack sword = knight.getMainHandItem();
-            assertEquals("Big Sword", sword.getHoverName().getString());
-            assertEquals(99, sword.getMaxDamage());
-            assertEquals(2, sword.get(DataComponents.LORE).lines().size());
-            assertEquals(7, sword.getEnchantmentLevel(level.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.SHARPNESS)));
-            // 3 of the zombie, and 11 on top, because the 12 on the item counts the 1 of a bare hand.
+            assertEquals("big_sword", ItemwrightLink.idOf(knight.getMainHandItem()));
             assertEquals(14, knight.getAttributeValue(Attributes.ATTACK_DAMAGE), 0.01);
-            assertEquals(30, knight.getMaxHealth(), 0.01);
-            assertEquals(0.23 * 1.5, knight.getAttributeValue(Attributes.MOVEMENT_SPEED), 0.01);
-            assertEquals(2 + 5, knight.getAttributeValue(Attributes.ARMOR), 0.01, "instead of the 1 of a leather cap");
+            knight.kill();
         });
+        assertEquals(2, drops().stream().filter(stack -> "big_sword".equals(ItemwrightLink.idOf(stack))).count());
+        assertTrue(CustomItems.like(item("big_sword")).test(item("big_sword")));
+        assertFalse(CustomItems.like(new ItemStack(Items.IRON_SWORD)).test(item("big_sword")), "nobody loses it as a normal sword");
     }
 
     @Test
     void playersCanUseItemsWithSkills() throws Exception {
-        write("items", """
+        assertEquals(List.of(), loadItems("""
                 wand:
                   item: stick
                   skills:
@@ -151,8 +157,7 @@ class ItemAndDropTest {
                     - when: attack
                       target: target
                       do: [ effect: poison ]
-                """);
-        load("dummy:\n  base: cow\n  health: 100\n");
+                """, "dummy:\n  base: cow\n  health: 100\n"));
         Mob cow = spawn("dummy", SPOT.add(0, 0, 4));
         ServerPlayer player = game.addPlayer(SPOT);
         game.run(level -> {
@@ -176,7 +181,7 @@ class ItemAndDropTest {
 
     @Test
     void wornItemsOnlyWorkInTheirSlot() throws Exception {
-        write("items", """
+        assertEquals(List.of(), loadItems("""
                 boots:
                   item: iron_boots
                   skills:
@@ -184,8 +189,7 @@ class ItemAndDropTest {
                       every: 0.1
                       target: self
                       do: [ effect: glowing ]
-                """);
-        load("a:\n  base: zombie\n  equipment: { hand: boots }\nb:\n  base: zombie\n  equipment: { feet: boots }\n");
+                """, "a:\n  base: zombie\n  equipment: { hand: boots }\nb:\n  base: zombie\n  equipment: { feet: boots }\n"));
         Mob holding = spawn("a", SPOT);
         Mob wearing = spawn("b", SPOT.add(3, 0, 0));
         game.ticks(6);
@@ -195,14 +199,13 @@ class ItemAndDropTest {
 
     @Test
     void summonedMobsHelpThePlayer() throws Exception {
-        write("items", """
+        assertEquals(List.of(), loadItems("""
                 horn:
                   item: stick
                   skills:
                     - when: use
                       do: [ summon: zombie ]
-                """);
-        load("dummy:\n  base: cow\n  health: 100\n");
+                """, "dummy:\n  base: cow\n  health: 100\n"));
         Mob cow = spawn("dummy", SPOT.add(5, 0, 0));
         ServerPlayer player = game.addPlayer(SPOT);
         game.run(level -> player.setItemInHand(InteractionHand.MAIN_HAND, item("horn")));
@@ -217,52 +220,12 @@ class ItemAndDropTest {
     }
 
     @Test
-    void itemsChangeWithTheFile() throws Exception {
-        write("items", "blade:\n  item: iron_sword\n  name: Old\n  stats: { damage: 5 }\n");
-        load("");
-        ServerPlayer player = game.addPlayer(SPOT);
-        game.run(level -> {
-            ItemStack blade = item("blade");
-            blade.setDamageValue(50);
-            blade.set(DataComponents.CUSTOM_NAME, Component.literal("Bob's"));
-            blade.enchant(level.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.LOOTING), 2);
-            player.getInventory().setItem(3, blade);
-        });
-        write("items", "blade:\n  item: diamond_sword\n  name: New\n  stats: { damage: 9 }\n");
-        load("");
-        for (int i = 0; i < 40 && game.<Boolean>call(level -> player.getInventory().getItem(3).is(Items.IRON_SWORD)); i++) {
-            game.run(level -> { // pretend players don't tick by themselves
-                player.tickCount++;
-                EventHooks.fireEntityTickPost(player);
-            });
-        }
-        game.run(level -> {
-            ItemStack blade = player.getInventory().getItem(3);
-            assertTrue(blade.is(Items.DIAMOND_SWORD));
-            assertEquals("New", blade.get(DataComponents.ITEM_NAME).getString());
-            assertEquals("Bob's", blade.getHoverName().getString());
-            assertEquals(50, blade.getDamageValue());
-            assertEquals(2, blade.getEnchantmentLevel(level.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.LOOTING)));
-            assertTrue(CustomItems.like(item("blade")).test(blade));
-            assertFalse(CustomItems.like(new ItemStack(Items.DIAMOND_SWORD)).test(blade), "nobody loses it as a normal sword");
-        });
-    }
-
-    @Test
     void explainsMistakesInItems() throws Exception {
-        assertProblem("items", "a:\n  item: iron_swort\n", "Did you mean 'iron_sword'");
-        assertProblem("items", "a:\n  item: stick\n  enchantments: { sharpnes: 1 }\n", "Did you mean 'sharpness'");
-        assertProblem("items", "a:\n  item: stick\n  stats: { damge: 1 }\n", "Did you mean 'damage'");
-        assertProblem("items", "a:\n  item: stick\n  skills: [ { when: death, do: [ heal: 1 ] } ]\n", "use, consume");
-        assertProblem("items", "a:\n  item: stick\n  skills: [ { when: use, once: true, do: [ heal: 1 ] } ]\n", "only works for mobs");
-        assertProblem("items", "a:\n  item: stick\n  skills: [ { when: consume, do: [ heal: 1 ] } ]\n", "can't eat");
-        assertProblem("items", "bread:\n  item: stick\n", "already a normal item");
-        assertProblem("mobs2", "", "[]");
+        assertItemProblem("a:\n  item: stick\n  skills: [ { when: use, once: true, do: [ heal: 1 ] } ]\n", "only works for mobs");
+        assertItemProblem("a:\n  item: stick\n  skills:\n    - when: use\n      target: self\n      do:\n        - heel: 1\n", "items/test.yml line 7 (a > skills #1 > do #1): ");
+        assertItemProblem("a:\n  item: stick\n  skills: [ { when: use, do: [ summon: nobody ] } ]\n", "no mob called 'nobody'");
         // Items can name each other, whatever the order.
-        write("items", "a:\n  item: stick\n  skills: [ { when: use, target: self, do: [ give: b ] } ]\nb:\n  item: stick\n  skills: [ { when: use, target: self, do: [ give: a ] } ]\n");
-        load("");
-        ItemDefinition b = Mobs.items().get("b");
-        assertEquals("b", b.id());
+        assertEquals(List.of(), loadItems("a:\n  item: stick\n  skills: [ { when: use, target: self, do: [ give: b ] } ]\nb:\n  item: stick\n  skills: [ { when: use, target: self, do: [ give: a ] } ]\n", ""));
     }
 
     // ------------------------------------------------------------------ drops

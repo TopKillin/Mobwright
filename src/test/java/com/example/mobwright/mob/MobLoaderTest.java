@@ -59,7 +59,7 @@ class MobLoaderTest {
 
     @Test
     void shippedExamplesHaveNoProblems() throws Exception {
-        for (String file : List.of("mobs/examples.yml", "items/examples.yml", "drops/examples.yml", "natural-spawns/examples.yml", "spawners/examples.yml", "skills/examples.yml", "factions/examples.yml", "npcs/old_tom.yml", "npcs/village.yml", "npcs/workers.yml", "buildings/cottage.nbt", "skins/old_tom.png", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png",
+        for (String file : List.of("mobs/examples.yml", "drops/examples.yml", "natural-spawns/examples.yml", "spawners/examples.yml", "skills/examples.yml", "factions/examples.yml", "npcs/old_tom.yml", "npcs/village.yml", "npcs/workers.yml", "buildings/cottage.nbt", "skins/old_tom.png", "models/ember_brute.geo.json", "models/ember_brute.animation.json", "models/ember_brute.png",
                 "effects/ember_orb.geo.json", "effects/ember_orb.animation.json", "effects/ember_orb.png", "effects/ice_spikes.geo.json", "effects/ice_spikes.animation.json", "effects/ice_spikes.png")) {
             Path target = folder.resolve(file.replace("effects/", "models/effects/"));
             Files.createDirectories(target.getParent());
@@ -119,7 +119,7 @@ class MobLoaderTest {
         assertEquals(List.of(), all.problems());
 
         Files.writeString(folder.resolve("mobs/goblin.yml"), readme.substring(start, readme.indexOf("```", start)));
-        for (String[] block : new String[][]{{"goblin_pack", "natural-spawns"}, {"goblins_for_zombies", "natural-spawns"}, {"thunder_axe", "items"}, {"goblin_loot", "drops"}}) {
+        for (String[] block : new String[][]{{"goblin_pack", "natural-spawns"}, {"goblins_for_zombies", "natural-spawns"}, {"goblin_loot", "drops"}}) {
             int from = readme.indexOf("```yaml\n" + block[0] + ":") + "```yaml\n".length();
             Files.createDirectories(folder.resolve(block[1]));
             Files.writeString(folder.resolve(block[1] + "/" + block[0] + ".yml"), readme.substring(from, readme.indexOf("```", from)));

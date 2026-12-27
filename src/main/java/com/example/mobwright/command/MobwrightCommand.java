@@ -1,5 +1,6 @@
 package com.example.mobwright.command;
 
+import com.example.mobwright.link.ItemwrightLink;
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.ModItems;
 import com.example.mobwright.config.GameLookup;
@@ -45,7 +46,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
-/** /mobwright spawn, list and reload. The rest is in {@link ItemCommand}, {@link SpawnerCommand},
+/** /mobwright spawn, list and reload. The rest is in {@link SpawnerCommand},
  * {@link SpawningCommand}, {@link PatrolCommand}, {@link NpcCommand}, {@link TaskCommand} and {@link FactionCommand}. */
 @EventBusSubscriber(modid = MobwrightMod.MODID)
 public final class MobwrightCommand {
@@ -83,7 +84,6 @@ public final class MobwrightCommand {
                             Editing.open(context.getSource().getPlayerOrException(), EntryKind.MOB, StringArgumentType.getString(context, "mob"));
                             return 1;
                         })))
-                .then(ItemCommand.build())
                 .then(SpawnerCommand.build())
                 .then(SpawningCommand.build())
                 .then(PatrolCommand.build())
@@ -184,10 +184,10 @@ public final class MobwrightCommand {
 
     private static int reload(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
-        MobLoader.Result result = Mobs.reload(source.getServer());
+        ItemwrightLink.reload(source.getServer());
+        MobLoader.Result result = Mobs.lastLoad();
         int count = result.mobs().size();
-        source.sendSuccess(() -> Component.literal("Loaded " + count(count, "mob") + ", " + count(result.items().size(), "item") + ", "
-                + count(result.skills().size(), "shared skill") + ", " + count(result.drops().size(), "drop table") + ", "
+        source.sendSuccess(() -> Component.literal("Loaded " + count(count, "mob") + ", " + count(result.skills().size(), "shared skill") + ", " + count(result.drops().size(), "drop table") + ", "
                 + count(result.spawnRules().size(), "spawn rule") + ", "
                 + count(result.spawners().size(), "spawner") + ", " + count(result.npcs().size(), "NPC") + " and "
                 + count(result.factions().size(), "faction") + ".").withStyle(ChatFormatting.GREEN), true);
@@ -199,6 +199,11 @@ public final class MobwrightCommand {
         if (problems.size() > MAX_PROBLEMS_SHOWN) {
             source.sendSystemMessage(Component.literal("...and " + (problems.size() - MAX_PROBLEMS_SHOWN)
                     + " more. They are all in logs/latest.log").withStyle(ChatFormatting.RED));
+        }
+        List<String> items = ItemwrightLink.problems();
+        if (!items.isEmpty()) {
+            source.sendSystemMessage(Component.literal((items.size() == 1 ? "There is a problem" : "There are " + items.size() + " problems")
+                    + " with the custom items. See /itemwright reload").withStyle(ChatFormatting.YELLOW));
         }
         if (!result.keptOld().isEmpty()) {
             source.sendSystemMessage(Component.literal("Still using the old version of: " + String.join(", ", result.keptOld()))

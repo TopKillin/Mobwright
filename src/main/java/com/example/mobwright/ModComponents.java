@@ -1,7 +1,10 @@
 package com.example.mobwright;
 
 import com.example.mobwright.editor.Picked;
-import com.example.mobwright.item.CustomItems;
+import com.example.mobwright.link.ItemwrightLink;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.neoforged.fml.ModList;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -13,9 +16,13 @@ public final class ModComponents {
     public static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister.createDataComponents(
             Registries.DATA_COMPONENT_TYPE, MobwrightMod.MODID);
 
-    /** Marks a custom item. */
-    public static final Supplier<DataComponentType<CustomItems.Tag>> ITEM = COMPONENTS.registerComponentType("item",
-            builder -> builder.persistent(CustomItems.Tag.CODEC).networkSynchronized(CustomItems.Tag.STREAM_CODEC));
+    static {
+        // Marked the custom items of older versions. Itemwright knows them by this name too. Without that mod it still has
+        // to exist, or the game would throw those items away when it loads the world.
+        if (!ModList.get().isLoaded(ItemwrightLink.MOD)) {
+            COMPONENTS.<CompoundTag>registerComponentType("item", builder -> builder.persistent(CompoundTag.CODEC).networkSynchronized(ByteBufCodecs.COMPOUND_TAG));
+        }
+    }
 
     /** On a wand: what it places. */
     public static final Supplier<DataComponentType<Picked>> PICKED = COMPONENTS.registerComponentType("picked",
