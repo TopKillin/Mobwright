@@ -11,10 +11,11 @@ Build your own mobs, items and NPCs for Minecraft 1.21.1, in the game or in simp
 
 **New in this version:**
 
-- Projectiles in skills can look like a Blockbench model, an item or a block, and can spin and glow
-- New `show-model` action: put a model or item somewhere for a while, like ice spikes or a crystal above a boss
-- Two example effects to try: `ember_orb` and `ice_spikes`
-- For other mods: they can put these models on their own projectiles, and steer NPCs
+- Patrols: `/mobwright patrol` makes routes for mobs to walk, with a guard post and a wait at every point
+- Better sneaking: mobs no longer notice you right behind them or through walls, and a kill they didn't see coming warns nobody
+- Wool and carpet muffle your footsteps, and alarms reach half as far through walls
+- New senses options: `sneak-shot` (damage for arrows a mob didn't see coming) and `loses-sight` (how long it still knows where you are after you hide)
+- For other mods: they can read what a building still needs, and which building a task is
 
 **Optional mods:** [Worldwright](https://github.com/TopKillin/Worldwright) uses these mobs and NPCs in factions that claim land and send raids. With MagicSpells 0.1.0-beta.5 or newer, mobs can cast its spells, and Spell Forge projectiles can carry your models.
 
