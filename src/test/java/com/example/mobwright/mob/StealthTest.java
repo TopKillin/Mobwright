@@ -10,6 +10,8 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.testframework.junit.EphemeralTestServerProvider;
 import org.junit.jupiter.api.AfterEach;
@@ -92,11 +94,18 @@ class StealthTest {
         assertEquals(Awareness.State.CALM, state(guard));
         assertNull(game.call(level -> guard.getTarget()));
 
+        // Kept every tick: on a busy computer the server is many ticks further by the time we ask.
+        List<Awareness.State> states = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        java.util.function.Consumer<net.neoforged.neoforge.event.tick.EntityTickEvent.Post> watch = event -> {
+            if (event.getEntity() == guard) states.add(Stealth.awarenessOf(guard).state());
+        };
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, watch);
         Player ahead = game.addPlayer(SPOT.add(0, 0, 5));
-        game.ticks(6);
-        assertEquals(Awareness.State.SUSPICIOUS, state(guard), "the meter fills first");
-        game.ticks(40);
+        game.ticks(46);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(watch);
         assertEquals(Awareness.State.ALERT, state(guard));
+        int spotted = states.indexOf(Awareness.State.ALERT);
+        assertTrue(java.util.Collections.frequency(states.subList(0, spotted), Awareness.State.SUSPICIOUS) >= 6, () -> "the meter fills first: " + states);
         assertEquals(ahead, game.call(level -> guard.getTarget()));
         assertNotEquals(behind, game.call(level -> guard.getTarget()));
         assertTrue(game.<Boolean>call(level -> guard.hasEffect(MobEffects.GLOWING)), "when: alert");
@@ -288,6 +297,123 @@ class StealthTest {
         assertEquals(Awareness.State.CALM, state(guard), "search: 1 second, then it gives up");
         game.ticks(20);
         assertEquals(Awareness.State.CALM, state(guard), "still hidden");
+    }
+
+    @Test
+    void arrowsCanDoLessThanASword() throws Exception {
+        assertEquals(List.of(), game.load("""
+                same: { base: zombie, health: 100, armor: 0, senses: { alarm: 0, sneak-attack: 4 } }
+                less: { base: zombie, health: 100, armor: 0, senses: { alarm: 0, sneak-attack: 4, sneak-shot: 1.5 } }
+                """).problems());
+        Player player = game.addPlayer(SPOT.add(0, 0, -8));
+        for (String id : List.of("same", "less")) {
+            Mob shot = still(id, SPOT), hit = still(id, SPOT.add(3, 0, 0));
+            game.run(level -> {
+                shot.hurt(level.damageSources().arrow(new net.minecraft.world.entity.projectile.Arrow(level, player, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW), null), player), 10);
+                hit.hurt(level.damageSources().playerAttack(player), 10);
+                assertEquals(id.equals("same") ? 60 : 85, shot.getHealth(), 0.01, id + ", with an arrow");
+                assertEquals(60, hit.getHealth(), 0.01, id + ", with a sword");
+                shot.discard();
+                hit.discard();
+            });
+        }
+    }
+
+    @Test
+    void woolAndCarpetMuffleFootsteps() {
+        for (Block floor : List.of(Blocks.STONE, Blocks.WHITE_CARPET, Blocks.RED_WOOL)) {
+            for (boolean sprint : new boolean[]{false, true}) {
+                Mob guard = still("guard", SPOT);
+                // Behind it: near enough to be heard, too far to be felt. A carpet lies on the floor, other blocks are the floor.
+                boolean carpet = floor == Blocks.WHITE_CARPET;
+                Vec3 start = SPOT.add(-1.5, carpet ? 0.0625 : 0, -3.2);
+                game.run(level -> {
+                    for (int x = -3; x <= 3; x++) for (int z = -5; z <= -2; z++)
+                        level.setBlockAndUpdate(BlockPos.containing(SPOT.add(x, carpet ? 0 : -1, z)), floor.defaultBlockState());
+                });
+                Player player = game.addPlayer(start);
+                Awareness.State heard = game.call(level -> {
+                    player.setSprinting(sprint);
+                    for (int i = 0; i < 12; i++) player.move(MoverType.SELF, new Vec3(0.25, -0.05, 0)); // walking, as the server sees it
+                    assertTrue(player.onGround());
+                    return Stealth.awarenessOf(guard).state();
+                });
+                assertEquals(floor == Blocks.STONE ? Awareness.State.SUSPICIOUS : Awareness.State.CALM, heard, floor + (sprint ? ", running" : ", walking"));
+                game.run(level -> {
+                    guard.discard();
+                    player.discard();
+                    for (int x = -3; x <= 3; x++) for (int z = -5; z <= -2; z++) if (carpet) level.removeBlock(BlockPos.containing(SPOT.add(x, 0, z)), false);
+                });
+            }
+        }
+    }
+
+    @Test
+    void placingAndBreakingCarpetIsSilent() {
+        Mob guard = still("guard", SPOT);
+        Player player = game.addPlayer(SPOT.add(-1.5, 0, -4));
+        game.run(level -> {
+            for (var what : List.of(GameEvent.BLOCK_PLACE, GameEvent.BLOCK_DESTROY)) {
+                level.gameEvent(what, player.position(), GameEvent.Context.of(player, Blocks.WHITE_CARPET.defaultBlockState()));
+                assertEquals(Awareness.State.CALM, Stealth.awarenessOf(guard).state(), what + "");
+            }
+            level.gameEvent(GameEvent.BLOCK_PLACE, player.position(), GameEvent.Context.of(player, Blocks.STONE.defaultBlockState()));
+            assertEquals(Awareness.State.SUSPICIOUS, Stealth.awarenessOf(guard).state(), "stone isn't");
+        });
+    }
+
+    @Test
+    void aHighFallOntoCarpetIsSilent() {
+        for (Block floor : List.of(Blocks.STONE, Blocks.WHITE_CARPET, Blocks.RED_WOOL)) {
+            Mob guard = still("guard", SPOT);
+            boolean carpet = floor == Blocks.WHITE_CARPET;
+            Vec3 land = SPOT.add(-1.5, carpet ? 0.0625 : 0, -4);
+            BlockPos at = BlockPos.containing(SPOT.add(-1.5, carpet ? 0 : -1, -4));
+            game.run(level -> level.setBlockAndUpdate(at, floor.defaultBlockState()));
+            Player player = game.addPlayer(land.add(0, 0.05, 0));
+            game.run(level -> {
+                player.fallDistance = 6;
+                player.move(MoverType.SELF, new Vec3(0, -0.2, 0));
+                if (player instanceof net.minecraft.server.level.ServerPlayer online && player.fallDistance > 0) online.doCheckFallDamage(0, -0.2, 0, true);
+                assertTrue(player.onGround());
+                // Nothing hurts a fake player, so this is what the game says when a fall does.
+                player.fallDistance = 6;
+                player.gameEvent(GameEvent.ENTITY_DAMAGE);
+                assertEquals(floor == Blocks.STONE ? Awareness.State.SUSPICIOUS : Awareness.State.CALM, Stealth.awarenessOf(guard).state(), floor + "");
+                // Hurt by something else on a carpet is as loud as ever.
+                if (carpet) {
+                    player.fallDistance = 0;
+                    player.gameEvent(GameEvent.ENTITY_DAMAGE);
+                    assertEquals(Awareness.State.SUSPICIOUS, Stealth.awarenessOf(guard).state(), "only the landing is silent");
+                }
+                guard.discard();
+                player.discard();
+                if (carpet) level.removeBlock(at, false);
+            });
+        }
+    }
+
+    @Test
+    void losesSightSoonerWhenToldTo() throws Exception {
+        assertEquals(List.of(), game.load("""
+                slow:
+                  base: zombie
+                  fire-proof: true
+                  senses: { loses-sight: 60, search: 60 }
+                quick:
+                  base: zombie
+                  fire-proof: true
+                  senses: { loses-sight: 0.5, search: 60 }
+                """).problems());
+        Mob slow = still("slow", SPOT), quick = still("quick", SPOT.add(2, 0, 0));
+        Player player = game.addPlayer(SPOT.add(1, 0, 4));
+        game.run(level -> {
+            for (Mob mob : List.of(slow, quick)) Stealth.spot(mob, Stealth.sensesOf(mob), player, false);
+            player.setPos(SPOT.add(1, 0, -12)); // behind them
+        });
+        game.ticks(25);
+        assertEquals(Awareness.State.ALERT, state(slow), "a minute");
+        assertEquals(Awareness.State.SEARCHING, state(quick), "half a second");
     }
 
     @Test

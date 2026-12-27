@@ -57,8 +57,6 @@ public final class Stealth {
     private static final int EVERY = 2;
     /** This close it notices you whichever way it looks, unless you sneak. */
     private static final double FEELS = 2.5;
-    /** Ticks without seeing the one it fights before it starts searching. */
-    private static final int LOSES_SIGHT = 60;
     private static final double FAR = 64;
 
     /** How loud things are. 1 is heard at the mob's full hearing range. */
@@ -153,7 +151,7 @@ public final class Stealth {
                     calmDown(mob, awareness);
                 } else {
                     awareness.unseen = sawSpotted ? 0 : awareness.unseen + EVERY;
-                    if (awareness.unseen > LOSES_SIGHT) search(mob, awareness, senses, awareness.lookAt != null ? awareness.lookAt : target.position());
+                    if (awareness.unseen > senses.losesSight()) search(mob, awareness, senses, awareness.lookAt != null ? awareness.lookAt : target.position());
                     else if (mob.getTarget() == null) mob.setTarget(target);
                 }
             }
@@ -287,8 +285,9 @@ public final class Stealth {
         if (senses == null) return;
         Awareness awareness = awarenessOf(mob);
         boolean spotted = awareness.state == Awareness.State.ALERT && player.getUUID().equals(awareness.spotted);
-        if (!spotted && senses.sneakAttack() > 1) {
-            event.setAmount(event.getAmount() * (float) senses.sneakAttack());
+        double times = event.getSource().getDirectEntity() instanceof Projectile ? senses.sneakShot() : senses.sneakAttack();
+        if (!spotted && times > 1) {
+            event.setAmount(event.getAmount() * (float) times);
             ServerLevel level = (ServerLevel) mob.level();
             level.sendParticles(ParticleTypes.CRIT, mob.getX(), mob.getY(0.6), mob.getZ(), 20, 0.3, 0.4, 0.3, 0.3);
             level.playSound(null, mob.getX(), mob.getY(), mob.getZ(), SoundEvents.PLAYER_ATTACK_CRIT, player.getSoundSource(), 1, 0.7f);
@@ -347,7 +346,17 @@ public final class Stealth {
         boolean thrown = source instanceof Projectile projectile && projectile.getOwner() instanceof Player;
         if (maker == null && !thrown) return;
         if (maker != null && ignores(maker)) return;
-        if (maker != null && event.getVanillaEvent().is(GameEvent.STEP.key()) && maker.isSprinting()) loudness *= 2;
+        boolean step = event.getVanillaEvent().is(GameEvent.STEP.key());
+        if (!event.getVanillaEvent().is(GameEvent.PROJECTILE_LAND.key())) {
+            // Walking and landing on wool and carpets, and placing and breaking them. The same as for a warden. But a snowball
+            // still lures a guard onto a carpet.
+            BlockState floor = event.getContext().affectedState();
+            if (floor != null && floor.is(BlockTags.DAMPENS_VIBRATIONS)) return;
+        }
+        // Landing there is still silent if it hurts. While that happens you're on the ground, but the fall isn't over yet.
+        if (maker != null && event.getVanillaEvent().is(GameEvent.ENTITY_DAMAGE.key()) && maker.onGround() && maker.fallDistance > 0
+                && maker.getBlockStateOn().is(BlockTags.DAMPENS_VIBRATIONS)) return;
+        if (maker != null && step && maker.isSprinting()) loudness *= 2;
         noise(level, event.getEventPosition(), loudness, maker);
     }
 

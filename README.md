@@ -460,18 +460,20 @@ Normally a mob notices you whenever you're in its follow range. Give it `senses`
 temple_guard:
   base: vindicator
   senses: true        # or with options:
-  # senses: { sight: 16, angle: 120, hearing: 12, notice: 1.5, search: 10, alarm: 12, sneak-attack: 2 }
+  # senses: { sight: 16, angle: 120, hearing: 12, notice: 1.5, loses-sight: 3, search: 10, alarm: 12, sneak-attack: 2, sneak-shot: 2 }
 ```
 
 | Option | Meaning |
 |---|---|
 | `sight` | How many blocks away it sees you in daylight (16) |
 | `angle` | How wide it looks, in degrees (120). 360 sees all around. Right behind it (2.5 blocks) it still notices you, unless you sneak and don't bump into it |
-| `hearing` | How far it hears a broken block (12). Steps are quieter, running is louder, sneaking is silent |
+| `hearing` | How far it hears a broken block (12). Steps are quieter, running is louder, sneaking is silent. Walking, running and landing on wool or carpet is silent too, even if the fall hurts, and so is placing or breaking those |
 | `notice` | Seconds until it spots you at the edge of its sight (1.5). Closer is faster |
+| `loses-sight` | Seconds it still knows where you are after you got out of its sight (3). Lower makes it easier to get away |
 | `search` | Seconds it searches for you after losing you (10) |
 | `alarm` | Friends this many blocks away join in when it spots you (12): the same faction, the same pack, or the same kind of mob. Through walls it reaches half as far |
 | `sneak-attack` | Damage times this when you hit it before it spotted you (2). `1` for bosses that can't be surprised |
+| `sneak-shot` | The same for arrows and other things you shoot or throw (the same as `sneak-attack`). Lower makes players come closer |
 
 What it sees gets less in the dark, when you sneak, when you're invisible, and when you stand in leaves or tall grass.
 
@@ -482,7 +484,7 @@ What it sees gets less in the dark, when you sneak, when you're invisible, and w
 - Arrows and snowballs that land somewhere make a noise there, so you can lure guards away.
 - Kill one with a single hit before it spots you, and it can't warn anyone. But friends who see it fall come to look.
 
-Make a smoke bomb item with `hide`, or a noise maker with `noise`. The **Senses** tab in the editor has the same options.
+Make a smoke bomb item with `hide`, or a noise maker with `noise`. The **Senses** tab in the editor has the same options, except `loses-sight` and `sneak-shot`.
 
 ### Patrols
 

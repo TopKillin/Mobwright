@@ -197,6 +197,7 @@ final class MobEditorScreen extends EditorScreen<MobDraft> {
         senseRow(2, "Looks", "angle", "120", "How wide it looks, in degrees. 360 sees all around");
         senseRow(3, "Hears", "hearing", "12", "How far it hears a broken block. Steps are quieter, sneaking is silent");
         senseRow(4, "Notices in", "notice", "1.5", "Seconds until it spots someone at the edge of its sight. Closer is faster");
+        // loses-sight and sneak-shot are only in the file: more rows would end up under the Save button on a small screen.
         senseRow(5, "Searches", "search", "10", "Seconds it looks for someone it lost before it gives up");
         senseRow(6, "Calls", "alarm", "12", "Friends this many blocks away come when it spots someone. 0 for none");
         senseRow(7, "Sneak attack", "sneak-attack", "2", "Damage times this from someone it hasn't spotted. 1 for no extra");
