@@ -12,6 +12,7 @@ import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.RangedAttackGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.TargetGoal;
+import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BowItem;
@@ -39,7 +40,46 @@ final class JobGoals {
         }
 
         @Override
-        public boolean canUse() { return !hasBow(npc) && super.canUse(); }
+        public boolean canUse() { return !hasBow(npc) && npc.keepDistance() == 0 && super.canUse(); }
+
+        @Override
+        public boolean canContinueToUse() { return npc.keepDistance() == 0 && super.canContinueToUse(); }
+    }
+
+    /** Stays at a distance and in sight, so its skills can do the fighting. */
+    static final class Caster extends Goal {
+        private final NpcEntity npc;
+
+        Caster(NpcEntity npc) {
+            this.npc = npc;
+            setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        }
+
+        @Override
+        public boolean canUse() { return npc.keepDistance() > 0 && !hasBow(npc) && npc.getTarget() != null && npc.getTarget().isAlive(); }
+
+        @Override
+        public boolean requiresUpdateEveryTick() { return true; }
+
+        @Override
+        public void tick() {
+            LivingEntity target = npc.getTarget();
+            if (target == null) return;
+            npc.getLookControl().setLookAt(target, 30, 30);
+            if (npc.tickCount % 10 != 0) return;
+            double distance = npc.distanceTo(target);
+            if (distance > npc.keepDistance() * 1.25 || !npc.hasLineOfSight(target)) {
+                npc.getNavigation().moveTo(target, 1.2);
+            } else if (distance < npc.keepDistance() * 0.75) {
+                Vec3 away = DefaultRandomPos.getPosAway(npc, 8, 4, target.position());
+                if (away != null && target.distanceToSqr(away) > distance * distance) npc.getNavigation().moveTo(away.x, away.y, away.z, 1.3);
+            } else {
+                npc.getNavigation().stop();
+            }
+        }
+
+        @Override
+        public void stop() { npc.getNavigation().stop(); }
     }
 
     static final class Bow extends RangedAttackGoal {

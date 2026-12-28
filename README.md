@@ -8,7 +8,7 @@ Make your own mobs and NPCs: stats, gear, skills, drops, dialogs, skins and Bloc
 Mobs are simple text files. NPCs can also be changed in the game. No Java needed.
 
 **What works now:** custom mobs with skills, boss phases, projectiles, minions, their own behaviour and threat; shared
-skills; drops, Blockbench models, boss bars and spawners; mobs that appear in the world by themselves; shared drop tables and rewards for everyone who helped; mobs that cast spells from the MagicSpells mod;
+skills; drops, Blockbench models, boss bars and spawners; mobs that appear in the world by themselves; shared drop tables and rewards for everyone who helped; mobs that cast spells from the Spellwright mod;
 factions and reputation; a wand to make and change mobs and NPCs in the game; and NPCs with skins, dialogs and jobs: traders, guards, followers, and workers
 who farm, cut trees, mine, carry things and build houses.
 **Later:** quests, leaders and settlements.
@@ -295,7 +295,7 @@ A single action can have its own target, which then counts instead of the skill'
 | Give items | `give: bread` | `item`, `amount` (1). Only for players |
 | Take items away | `take: stick` | `item`, `amount` (1). Only from players, and not in Creative |
 | Run a command | `command: "give @s bread"` | `run`. `@s` is the target. It has the same rights as a command block |
-| Cast a MagicSpells spell | `cast-spell: fireball` | `spell`, `power` (1). See "Spells" below |
+| Cast a Spellwright spell | `cast-spell: fireball` | `spell`, `power` (1). See "Spells" below |
 | Change reputation | `reputation: 5` | `amount`, `faction` (the mob's own) |
 | Make it more of a threat | `threat: 50` | `amount`. See "Behaviour" |
 | Something that lasts | | `aura`, see below |
@@ -584,9 +584,9 @@ The action `threat: 100` makes someone more of a threat, and a negative number l
 A few mobs, like piglins, wardens, villagers and goats, think in a different way. `goals` and `targets` don't work well
 for them, so pick another `base`.
 
-### Spells from the MagicSpells mod
+### Spells from the Spellwright mod
 
-If MagicSpellsNeo is installed too, mobs can cast any spell from its files:
+If Spellwright (called MagicSpells before 0.1.0-beta.8) is installed too, mobs and NPCs can cast any spell from its files and its Spell Forge:
 
 ```yaml
     - when: timer
@@ -602,14 +602,16 @@ If MagicSpellsNeo is installed too, mobs can cast any spell from its files:
 - With `when: attack`, always add a `cooldown`. A spell that flies and hits something counts as an attack too, so without
   one it would keep casting.
 - A few spells only make sense for players, such as ones that open a menu. They do nothing.
-- **In the skill editor**, add `cast-spell` or press **v** next to it to choose from all spells. Those you made in the Spell
+- **In the editor**, press **Add spell** on the Skills tab of a mob or an NPC: choose a spell, and then when it's cast. Inside a
+  skill, **Cast a spell** or the **v** next to `cast-spell` does the same. Those you made in the Spell
   Forge come first. **Spell Forge...** in that list opens the Forge, and **Edit** opens a forged spell. When you close the
   Forge you're back in the skill, with everything still there.
-- **Forged spells and players:** in the Forge, the option *Affects* of a projectile, beam and so on starts as "creatures",
-  and that leaves out players. Set it to "players" or "anyone" in spells that mobs should hit players with.
+- **Forged spells and players:** the same spell works for you and for your mobs. With *Affects* on "creatures", yours hits
+  creatures, and a mob's also hits players and whoever the mob is after. This needs Spellwright 0.1.0-beta.8 or newer. With an
+  older one, set it to "anyone".
 - **Your models in the Forge:** a Projectile there can carry a **model** from `config/mobwright/models` too. Set *Carries* to
-  "model". This needs MagicSpellsNeo 0.1.0-beta.5 or newer.
-- Without MagicSpellsNeo everything else still works, and `/mobwright reload` tells you which lines are skipped.
+  "model". This needs Spellwright 0.1.0-beta.5 or newer.
+- Without Spellwright everything else still works, and `/mobwright reload` tells you which lines are skipped.
 
 ## 5. Spawners
 
@@ -867,6 +869,8 @@ guard:
 | `rank` | The same as for mobs |
 | `role` | Its job, see below |
 | `dialog` | Pages, or just one line: `dialog: Nice weather today!` |
+| `keep-distance` | How many blocks it stays from who it fights, for casting spells (0: it walks up and hits, at most 16) |
+| `skills` | The same as the [skills of mobs](#skills), but without `when: alert`. See below |
 
 - An answer can be only for some players: `min-reputation: 50` or `max-reputation: 0`, with the NPC's faction.
 - An answer can do more than run a command, like `give` or `cast-spell`, but that can only be written in the file.
@@ -874,6 +878,29 @@ guard:
 - The editor only rewrites the options you changed. `#` comments inside those are lost, all others stay.
 - To move an NPC, remove it and place it again.
 - Only admins can edit NPCs. An answer's command runs for anyone who clicks it, so think about what it can do.
+
+### Skills of NPCs
+
+NPCs can do everything mobs can: cast spells, shoot, heal, summon. A guard that's also a wizard:
+
+```yaml
+wizard:
+  name: "&dMirna"
+  role: { type: guard, damage: 2 }
+  can-be-hurt: true
+  keep-distance: 8          # doesn't run up to monsters
+  skills:
+    - when: timer
+      every: 4
+      target: target          # the one it's fighting
+      do: [ cast-spell: fireball ]
+    - when: interact
+      target: other           # who clicked it
+      do: [ heal: 4 ]
+```
+
+**Add spell** in the editor sets `keep-distance` for you when the NPC holds nothing. An NPC only fights if it's a guard or a follower. One that can't be hurt never uses `when: hurt` or `when: death`. In the
+game, use the **Skills** tab of the NPC editor.
 
 ### Jobs
 

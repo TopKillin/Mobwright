@@ -6,11 +6,15 @@ import com.example.mobwright.editor.Editing;
 import com.example.mobwright.editor.EntryKind;
 import com.example.mobwright.faction.Factions;
 import com.example.mobwright.item.CustomItems;
+import com.example.mobwright.mob.MobData;
 import com.example.mobwright.mob.Mobs;
+import com.example.mobwright.skill.SkillRunner;
+import com.example.mobwright.skill.Trigger;
 import com.example.mobwright.work.WorkGoal;
 import com.example.mobwright.work.Worker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -86,6 +90,9 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     /** A job another mod gave it instead of the one in its file. Not saved: that mod gives it again after a restart. */
     @Nullable private Role roleOverride;
 
+    /** Its phase and which skills it used. */
+    private MobData memory = new MobData("");
+
     /** What it carries, even if it isn't a worker at the moment. Made in registerGoals, which runs before our own fields are set. */
     private Worker worker;
 
@@ -138,6 +145,8 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
     }
 
     public Worker worker() { return worker; }
+
+    public MobData memory() { return memory; }
 
     // ------------------------------------------------------------------ which NPC it is
 
@@ -193,7 +202,9 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         npc.yHeadRot = npc.yBodyRot = npc.getYRot();
         npc.home = npc.blockPosition();
         npc.homeYaw = npc.getYRot();
-        return level.addFreshEntity(npc) ? npc : null;
+        if (!level.addFreshEntity(npc)) return null;
+        SkillRunner.fire(npc, Trigger.SPAWN, null);
+        return npc;
     }
 
     /** Makes it look and act like its file says. Called when it's loaded and after every change to the files. */
@@ -245,6 +256,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         tag.putString("Npc", npcId);
         if (home != null) tag.putLong("Home", home.asLong());
         tag.putFloat("HomeYaw", homeYaw);
+        MobData.CODEC.encodeStart(NbtOps.INSTANCE, memory).ifSuccess(saved -> tag.put("Memory", saved));
         if (!disguise().isEmpty()) tag.put("LooksLike", disguise());
         if (!sold.isEmpty()) {
             CompoundTag counts = new CompoundTag();
@@ -266,6 +278,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         npcId = tag.getString("Npc");
         home = tag.contains("Home") ? BlockPos.of(tag.getLong("Home")) : null;
         homeYaw = tag.getFloat("HomeYaw");
+        memory = tag.contains("Memory") ? MobData.CODEC.parse(NbtOps.INSTANCE, tag.get("Memory")).result().orElseGet(() -> new MobData("")) : new MobData("");
         setDisguise(tag.getCompound("LooksLike"));
         sold.clear();
         CompoundTag counts = tag.getCompound("Sold");
@@ -288,6 +301,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
                 Editing.open(serverPlayer, EntryKind.NPC, npcId);
             } else {
                 Conversations.begin(serverPlayer, this);
+                SkillRunner.fire(this, Trigger.INTERACT, player);
             }
         }
         return InteractionResult.CONSUME;
@@ -374,6 +388,12 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         return !(other instanceof NeutralMob neutral) || neutral.isAngry();
     }
 
+    /** 0 if it walks up to who it fights. */
+    int keepDistance() {
+        NpcDefinition npc = definition();
+        return npc == null ? 0 : npc.keepDistance();
+    }
+
     @Override
     public void performRangedAttack(LivingEntity target, float power) {
         ItemStack bow = getMainHandItem();
@@ -404,6 +424,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(1, new JobGoals.Sword(this));
         goalSelector.addGoal(1, new JobGoals.Bow(this));
+        goalSelector.addGoal(1, new JobGoals.Caster(this));
         goalSelector.addGoal(2, new TalkGoal());
         goalSelector.addGoal(3, new JobGoals.FollowBoss(this));
         goalSelector.addGoal(3, new WorkGoal(this, worker));
@@ -495,6 +516,7 @@ public class NpcEntity extends PathfinderMob implements RangedAttackMob {
         super.aiStep();
         if (level().isClientSide) return;
         if (!canBeHurt()) clearFire();
+        if (isAlive()) SkillRunner.tick(this);
         if (isHired() && hiredUntil > 0 && level().getGameTime() >= hiredUntil) dismiss();
         if (definition() != null && roleOverride == null && !(role() instanceof Role.Worker)) worker.dropEverything(); // it got another job
     }

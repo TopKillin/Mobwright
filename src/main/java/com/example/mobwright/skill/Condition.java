@@ -78,7 +78,7 @@ public interface Condition {
             List<String> phases = new ArrayList<>();
             for (ConfigNode phase : node.items("phase")) phases.add(phase.asText());
             conditions.add(context -> {
-                MobData data = Mobs.dataOf(context.user());
+                MobData data = Mobs.memoryOf(context.user());
                 return data != null && phases.contains(data.phase());
             });
         }
@@ -130,7 +130,7 @@ public interface Condition {
     /** A player's is their XP level. */
     static int levelOf(LivingEntity user) {
         if (user instanceof net.minecraft.world.entity.player.Player player) return player.experienceLevel;
-        MobData data = Mobs.dataOf(user);
+        MobData data = Mobs.memoryOf(user);
         return data == null ? 1 : data.level();
     }
 

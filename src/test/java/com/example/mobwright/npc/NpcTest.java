@@ -347,4 +347,82 @@ class NpcTest {
                 two:
                   text: Second
             """;
+
+    @Test
+    void npcsHaveSkills() throws Exception {
+        assertEquals(List.of(), game.loadNpcs("""
+                mage:
+                  can-be-hurt: true
+                  keep-distance: 8
+                  role: { type: guard, damage: 0 }
+                  skills:
+                    - { when: spawn, do: [ phase: calm ] }
+                    - { when: timer, every: 0.2, target: target, do: [ effect: { id: glowing, seconds: 5 } ] }
+                    - { when: fight, do: [ phase: angry ] }
+                    - { when: hurt, once: true, target: self, do: [ effect: { id: speed, seconds: 60 } ] }
+                    - { when: interact, target: other, do: [ effect: { id: luck, seconds: 5 } ] }
+                    - { when: death, target: attacker, do: [ effect: { id: slowness, seconds: 5 } ] }
+                """).problems());
+        NpcEntity mage = place("mage");
+        ServerPlayer player = game.addPlayer(SPOT.add(2, 0, 0));
+        game.ticks(2);
+        assertEquals("calm", mage.memory().phase());
+        game.run(level -> mage.interactAt(player, Vec3.ZERO, InteractionHand.MAIN_HAND));
+        game.ticks(3);
+        assertTrue(player.hasEffect(net.minecraft.world.effect.MobEffects.LUCK));
+
+        var zombie = game.call(level -> {
+            var mob = EntityType.HUSK.create(level);
+            mob.moveTo(SPOT.add(0, 0, 5));
+            mob.setNoAi(true);
+            level.addFreshEntity(mob);
+            return mob;
+        });
+        game.ticks(40);
+        assertTrue(zombie.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING), "it cast on who it fights");
+        assertEquals("angry", mage.memory().phase());
+        game.ticks(60);
+        assertTrue(mage.distanceTo(zombie) > 5, "it stepped back: " + mage.distanceTo(zombie));
+
+        for (int i = 0; i < 2; i++) {
+            game.run(level -> {
+                mage.invulnerableTime = 0;
+                mage.hurt(level.damageSources().mobAttack(zombie), 1);
+            });
+            game.ticks(3);
+            assertEquals(i == 0, mage.hasEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED), "only once");
+            game.run(level -> mage.removeAllEffects());
+        }
+        // Saved with the world.
+        NpcEntity copy = game.call(level -> {
+            CompoundTag tag = new CompoundTag();
+            mage.saveWithoutId(tag);
+            NpcEntity other = new NpcEntity(com.example.mobwright.ModEntities.NPC.get(), level);
+            other.load(tag);
+            return other;
+        });
+        assertEquals("angry", copy.memory().phase());
+        assertTrue(copy.memory().hasUsed(copy.definition().skills().get(3)));
+        game.run(level -> mage.hurt(level.damageSources().mobAttack(zombie), 1000));
+        game.ticks(3);
+        assertTrue(zombie.hasEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN));
+        assertTrue(game.loadNpcs("mage: { skills: [ { when: alert, do: [ heal: 1 ] } ] }").problems().toString().contains("'alert' isn't something"), "no senses");
+    }
+
+    @Test
+    void theEditorAddsSpells() throws Exception {
+        NpcDraft draft = new NpcDraft("ann", "ann: { name: Ann, dialog: Hi }");
+        draft.addSpell("fireball", "timer");
+        draft.addSpell("heal", "interact");
+        draft.addSpell("lightning", "hurt");
+        assertEquals("timer every 5s: cast fireball", com.example.mobwright.skill.SkillParts.describe(draft.skills().getFirst()));
+        String yaml = draft.yaml();
+        assertTrue(yaml.contains("cooldown: 3") && yaml.contains("keep-distance: 8"), yaml);
+        // Spellwright isn't here, so all it can complain about is that.
+        var problems = game.loadNpcs(yaml).problems();
+        assertTrue(problems.stream().allMatch(problem -> problem.toString().contains("Spellwright")), problems.toString());
+        assertEquals(3, Mobs.npcs().get("ann").skills().size());
+        for (int i = 0; i < 3; i++) draft.removeSkill(0);
+        assertFalse(draft.yaml().contains("skills"));
+    }
 }

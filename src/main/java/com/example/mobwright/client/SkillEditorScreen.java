@@ -36,7 +36,7 @@ final class SkillEditorScreen extends Screen {
 
     private record Label(String text, int x, int y) {}
 
-    private final MobEditorScreen back;
+    private final EditorScreen<?> back;
     private final Map<String, Object> skill;
     /** What's in the skills folder, and what each does. */
     private final Map<String, String> shared;
@@ -44,7 +44,7 @@ final class SkillEditorScreen extends Screen {
     private boolean onDo;
     private int firstRow;
 
-    SkillEditorScreen(MobEditorScreen back, Map<String, Object> skill, Map<String, String> shared) {
+    SkillEditorScreen(EditorScreen<?> back, Map<String, Object> skill, Map<String, String> shared) {
         super(Component.literal("Skill"));
         this.back = back;
         this.skill = skill;
@@ -64,7 +64,7 @@ final class SkillEditorScreen extends Screen {
         tab("When, if and who", 8, half, false);
         tab("What it does (" + steps().size() + ")", 8 + half, width - 16 - half, true);
         addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
-                .tooltip(Tooltip.create(Component.literal("Back to the mob. Press Save there to keep your changes")))
+                .tooltip(Tooltip.create(Component.literal("Back to the editor. Press Save there to keep your changes")))
                 .bounds(width - 66, height - 26, 58, 20).build());
         if (onDo) initDo();
         else initWhen();
@@ -87,7 +87,7 @@ final class SkillEditorScreen extends Screen {
 
         String when = text(skill.get("when"));
         label("When", x, TOP + 6);
-        pickButton(fieldX, TOP, w / 2 - 2, when, hint(SkillParts.WHEN, when), "When should it happen?", SkillParts.WHEN, chosen -> {
+        pickButton(fieldX, TOP, w / 2 - 2, when, hint(SkillParts.WHEN, when), "When should it happen?", back.whens(), chosen -> {
             skill.remove("every");
             skill.remove("signal");
             skill.put("when", chosen);
@@ -150,6 +150,7 @@ final class SkillEditorScreen extends Screen {
         smallButton("Add action", x, TOP, 80, "Something it does", () -> choose("Add an action", SkillParts.ACTIONS, this::addStep));
         smallButton("Use a shared skill", x + 82, TOP, 110, shared.isEmpty() ? "There are no skills in config/mobwright/skills yet"
                 : "A skill from config/mobwright/skills", () -> chooseShared(id -> addStep("skill", id)));
+        if (!SpellForge.spells.isEmpty()) smallButton("Cast a spell", x + 194, TOP, 80, "One from Spellwright, also your own from the Spell Forge", () -> addStep("cast-spell"));
         int actionWidth = 96;
         int targetWidth = Math.min(130, w / 4);
         int valueX = x + 20 + actionWidth + 2;
@@ -181,7 +182,7 @@ final class SkillEditorScreen extends Screen {
                     String spell = spellOf(line.get(name));
                     if (SpellForge.isAvailable() && SpellForge.spells.getOrDefault(spell, "").startsWith(MagicSpellsLink.FORGED)) {
                         buttons = 34;
-                        smallButton("Edit", valueX + valueWidth - 20 - 32, y, 32, "Change this spell in the Spell Forge. To hit players, its Affects has to be players or anyone", () -> SpellForge.open(this, spell));
+                        smallButton("Edit", valueX + valueWidth - 20 - 32, y, 32, "Change this spell in the Spell Forge", () -> SpellForge.open(this, spell));
                     }
                     buttons += 20;
                     smallButton("v", valueX + valueWidth - 18, y, 18, "Choose a spell", () -> chooseSpell(line));
@@ -227,18 +228,12 @@ final class SkillEditorScreen extends Screen {
         if (!hints.isEmpty()) minecraft.setScreen(new HintPickerScreen(this, "Use a shared skill", hints, onChoose));
     }
 
-    private static final String FORGE = "Spell Forge...";
-
     /** Keeps the power, if there is one. */
     private void chooseSpell(Map<String, Object> line) {
-        Map<String, MobDraft.Hint> hints = new LinkedHashMap<>();
-        if (SpellForge.isAvailable()) hints.put(FORGE, new MobDraft.Hint("", "Make a new one. Set Affects to anyone to hit players too"));
-        SpellForge.spells.forEach((id, text) -> hints.put(id, new MobDraft.Hint("", text)));
-        minecraft.setScreen(new HintPickerScreen(this, "Which spell?", hints, chosen -> {
-            if (chosen.equals(FORGE)) SpellForge.open(this, null);
-            else if (line.get("cast-spell") instanceof Map<?, ?>) setOption(line, "cast-spell", "spell", "spell", chosen);
+        SpellForge.choose(this, chosen -> {
+            if (line.get("cast-spell") instanceof Map<?, ?>) setOption(line, "cast-spell", "spell", "spell", chosen);
             else line.put("cast-spell", chosen);
-        }));
+        });
     }
 
     private static String spellOf(@Nullable Object value) { return text(value instanceof Map<?, ?> map ? map.get("spell") : value); }

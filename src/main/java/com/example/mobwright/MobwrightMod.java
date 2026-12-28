@@ -44,7 +44,7 @@ import java.util.function.Consumer;
  *  - spawner/  kinds of spawners, where they stand in the world, and making them work
  *  - spawning/ mobs that appear in the world by themselves
  *  - api/      what other mods can use
- *  - link/     working together with the Itemwright and MagicSpells mods
+ *  - link/     working together with the Itemwright and Spellwright mods
  *  - effect/   the models and items that skills show, like a projectile
  *  - model/    finding Blockbench files and skins, how mobs use them, and sending them to players
  *  - client/   showing models and skins, the dialog screen and the NPC editor (only used on the player's side)

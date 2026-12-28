@@ -30,13 +30,17 @@ public enum Trigger {
     TIMER,
     /** Only for items: a player right-clicked with it. */
     USE,
+    /** Only for items: a player reeled in someone with this fishing rod. */
+    HOOK,
     /** Only for items: it was eaten or drunk. */
     CONSUME;
 
     /** What a skill of a mob can wait for. */
-    public static final List<Trigger> FOR_MOBS = Arrays.stream(values()).filter(trigger -> trigger != USE && trigger != CONSUME).toList();
+    public static final List<Trigger> FOR_MOBS = Arrays.stream(values()).filter(trigger -> trigger != USE && trigger != HOOK && trigger != CONSUME).toList();
+    /** NPCs have no senses, so they never spot anyone. */
+    public static final List<Trigger> FOR_NPCS = FOR_MOBS.stream().filter(trigger -> trigger != ALERT).toList();
     /** What a skill of an item can wait for. The item has to be in its slot, like a helmet on a head. */
-    public static final List<Trigger> FOR_ITEMS = List.of(ATTACK, HURT, KILL, USE, CONSUME, TIMER);
+    public static final List<Trigger> FOR_ITEMS = List.of(ATTACK, HURT, KILL, USE, HOOK, CONSUME, TIMER);
 
     public String id() { return name().toLowerCase(Locale.ROOT); }
 

@@ -2,7 +2,6 @@ package com.example.mobwright.skill;
 
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.mob.MobData;
-import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.mob.Mobs;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -48,25 +47,24 @@ public final class SkillRunner {
 
     /** Something happened to this mob: queue its skills that were waiting for it. */
     public static void fire(Mob mob, Trigger trigger, @Nullable LivingEntity other) {
-        MobDefinition definition = Mobs.definitionOf(mob);
-        if (definition == null) return;
-        for (Skill skill : definition.skills()) {
+        for (Skill skill : Mobs.skillsOf(mob)) {
             if (skill.trigger() == trigger) start(mob, skill, other);
         }
     }
 
     /** Another mob sent a signal. Only skills waiting for this one go off. */
     public static void signal(Mob mob, String name, LivingEntity sender) {
-        MobDefinition definition = Mobs.definitionOf(mob);
-        if (definition == null) return;
-        for (Skill skill : definition.skills()) {
+        for (Skill skill : Mobs.skillsOf(mob)) {
             if (skill.trigger() == Trigger.SIGNAL && name.equals(skill.signal())) start(mob, skill, sender);
         }
     }
 
-    /** Called every tick for every custom mob. */
-    public static void tickTimers(Mob mob, MobDefinition definition) {
-        for (Skill skill : definition.skills()) {
+    /** Called every tick for every custom mob and NPC. */
+    public static void tick(Mob mob) {
+        LivingEntity target = mob.getTarget();
+        Trigger change = Mobs.memoryOf(mob).updateFight(target != null && target.isAlive());
+        if (change != null) fire(mob, change, target);
+        for (Skill skill : Mobs.skillsOf(mob)) {
             if (skill.trigger() == Trigger.TIMER && mob.tickCount % skill.every() == 0) start(mob, skill, null);
         }
     }
@@ -94,7 +92,7 @@ public final class SkillRunner {
     /** @param given what it affects if the skill doesn't say */
     private static void begin(SkillContext context, Skill skill, List<Target> given) {
         if (!canAct(context)) return;
-        MobData data = Mobs.dataOf(context.user()); // only custom mobs have it
+        MobData data = Mobs.memoryOf(context.user()); // only custom mobs and NPCs have it
         if (context.trigger() != null && cooldownLeft(context.user(), skill) > 0) return;
         if (data != null && skill.once() && data.hasUsed(skill)) return;
         for (Condition condition : skill.conditions()) {
@@ -116,7 +114,7 @@ public final class SkillRunner {
 
     /** How many ticks until this one can use the skill again. 0 if it can now. */
     public static long cooldownLeft(LivingEntity user, Skill skill) {
-        MobData data = Mobs.dataOf(user);
+        MobData data = Mobs.memoryOf(user);
         long readyAt = data != null ? data.readyAt(skill) : cooldowns.getOrDefault(user.getUUID(), Map.of()).getOrDefault(skill.key(), 0L);
         return Math.max(0, readyAt - user.level().getGameTime());
     }

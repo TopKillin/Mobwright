@@ -20,7 +20,7 @@ final class EffectCheck {
     private static final String FORGED = """
             {"version":1,"name":"Check Bolt","nodes":[
               {"id":0,"type":"cast","x":0,"y":0},
-              {"id":1,"type":"projectile","x":1,"y":0,"values":{"who":"anyone","speed":"8","carry":"model","shape":"ember_orb","model":"1.5","glow":"yes","spin":"roll","spinspeed":"180"}},
+              {"id":1,"type":"projectile","x":1,"y":0,"values":{"who":"creatures","speed":"8","carry":"model","shape":"ember_orb","model":"1.5","glow":"yes","spin":"roll","spinspeed":"180"}},
               {"id":2,"type":"damage","x":2,"y":0}],
              "links":[[0,1],[1,2]]}
             """;
@@ -29,6 +29,7 @@ final class EffectCheck {
     private final NpcCheck npcs;
     private final Minecraft minecraft;
     private volatile Mob mob;
+    private volatile double far;
 
     EffectCheck(VisualCheck check, NpcCheck npcs, Minecraft minecraft) {
         this.check = check;
@@ -45,6 +46,8 @@ final class EffectCheck {
             mob.hurt(level.damageSources().playerAttack(level.players().getFirst()), 1);
         });
     }
+
+    private void use() { minecraft.gameMode.useItem(minecraft.player, net.minecraft.world.InteractionHand.MAIN_HAND); }
 
     /** The row of a list with this name. */
     private void choose(String name) {
@@ -129,7 +132,7 @@ final class EffectCheck {
                     check.command("mobwright edit fx_caster");
                 }),
                 new Step(20, () -> npcs.press("Skills")),
-                new Step(5, () -> npcs.press("hurt: cast-spell")),
+                new Step(5, () -> npcs.press("hurt: cast check_bolt")),
                 new Step(5, () -> {
                     npcs.press("What it does (1)");
                     npcs.press("v");
@@ -166,6 +169,80 @@ final class EffectCheck {
                     check.shot("e9-back-with-projectile");
                 }),
                 new Step(5, () -> minecraft.setScreen(null)),
+
+                // An NPC gets a forged spell in the editor, and uses it.
+                new Step(5, () -> {
+                    NpcCheck.write("npcs/mage.yml", "mage:\n  name: Mage\n  role: { type: guard, damage: 0 }\n");
+                    check.command("mobwright reload");
+                    check.command("mobwright npc edit mage");
+                }),
+                new Step(20, () -> npcs.press("Skills")),
+                new Step(5, () -> npcs.press("Add spell")),
+                new Step(5, () -> {
+                    check.shot("f1-npc-which-spell");
+                    choose("check_bolt");
+                }),
+                new Step(5, () -> {
+                    check.shot("f2-npc-when");
+                    choose("timer");
+                }),
+                new Step(5, () -> check.shot("f3-npc-skill")),
+                new Step(5, () -> npcs.press("Done")),
+                new Step(5, () -> npcs.press("Save")),
+                new Step(15, () -> {
+                    check.shot("f4-npc-saved");
+                    check.onServer(level -> NpcCheck.expect(Mobs.npcs().get("mage").skills().size() == 1, "the NPC has the spell"));
+                    npcs.press("Close");
+                }),
+                new Step(5, () -> {
+                    check.command("kill @e[type=!player]");
+                    npcs.place("mage", 3.5);
+                }),
+                new Step(20, () -> check.onServer(level -> {
+                    mob = Mobs.spawnAny(level, "husk", new Vec3(3.5, -60, 12.5), 180);
+                    mob.setPersistenceRequired();
+                })),
+                new Step(150, () -> {
+                    check.shot("f5-npc-casts");
+                    check.onServer(level -> NpcCheck.expect(mob.getHealth() < 20 || !mob.isAlive(), "the NPC's spell hit the husk: " + mob.getHealth()));
+                    check.command("kill @e[type=!player]");
+                }),
+
+                // The rune that's ready to use, in a normal fishing rod.
+                new Step(20, () -> {
+                    for (String command : new String[]{"clear @a", "gamemode survival @a", "tp @a 0.5 -60 0.5 0 5", "give @s fishing_rod", "itemwright give @s force_pull_rune"}) check.command(command);
+                }),
+                new Step(25, () -> check.onServer(level -> {
+                    var player = level.players().getFirst();
+                    player.inventoryMenu.setCarried(player.getInventory().removeItemNoUpdate(1));
+                    player.inventoryMenu.clicked(36, 1, net.minecraft.world.inventory.ClickType.PICKUP, player);
+                    NpcCheck.expect(player.inventoryMenu.getCarried().isEmpty(), "the rune goes in the rod");
+                    mob = Mobs.spawnAny(level, "husk", new Vec3(0.5, -60, 9.5), 180);
+                    mob.setCustomName(net.minecraft.network.chat.Component.literal("Caught"));
+                    mob.goalSelector.removeAllGoals(goal -> true);
+                    mob.targetSelector.removeAllGoals(goal -> true);
+                    minecraft.execute(() -> minecraft.player.getInventory().selected = 0);
+                })),
+                new Step(10, () -> minecraft.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(minecraft.player))),
+                new Step(5, () -> check.shot("f6-inventory")),
+                new Step(5, () -> minecraft.setScreen(null)),
+                new Step(5, () -> check.command("tp @a 0.5 -60 0.5 0 -4")),
+                new Step(5, this::use),
+                new Step(30, () -> {
+                    check.shot("f7-hooked");
+                    check.onServer(level -> {
+                        var hook = level.players().getFirst().fishing;
+                        far = mob.getZ();
+                        NpcCheck.expect(hook != null && hook.getHookedIn() == mob, "the husk is on the hook");
+                    });
+                }),
+                new Step(3, this::use),
+                new Step(9, () -> check.shot("f8-flying-in")),
+                new Step(40, () -> {
+                    check.shot("f9-pulled");
+                    check.onServer(level -> NpcCheck.expect(far > 8 && mob.getZ() < 4, "the husk came from " + far + " to " + mob.getZ()));
+                    check.command("kill @e[type=!player]");
+                }),
         };
         for (Step step : steps) {
             tick += step.pause();

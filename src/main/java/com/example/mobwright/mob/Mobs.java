@@ -48,6 +48,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -94,7 +95,10 @@ public final class Mobs {
         lastLoad.problems().forEach(problem -> MobwrightMod.LOGGER.warn("{}", problem));
         for (ServerLevel level : server.getAllLevels()) {
             for (Entity entity : level.getAllEntities()) {
-                if (entity instanceof NpcEntity npc) npc.refresh();
+                if (entity instanceof NpcEntity npc) {
+                    npc.memory().forgetCooldowns();
+                    npc.refresh();
+                }
                 MobData data = entity instanceof Mob mob ? dataOf(mob) : null;
                 if (data == null) continue;
                 data.forgetCooldowns();
@@ -125,6 +129,17 @@ public final class Mobs {
     public static MobDefinition definitionOf(Mob mob) {
         MobData data = dataOf(mob);
         return data == null ? null : definitions().get(data.id());
+    }
+
+    /** What a custom mob or an NPC remembers about its skills. Null for anyone else. */
+    @Nullable
+    public static MobData memoryOf(LivingEntity user) { return user instanceof NpcEntity npc ? npc.memory() : dataOf(user); }
+
+    /** The skills of a custom mob or an NPC. */
+    public static List<Skill> skillsOf(Mob mob) {
+        if (mob instanceof NpcEntity npc) return npc.definition() == null ? List.of() : npc.definition().skills();
+        MobDefinition definition = definitionOf(mob);
+        return definition == null ? List.of() : definition.skills();
     }
 
     /** Counts mobs by custom id, or by normal id ("zombie") if there's no custom mob with that name. */

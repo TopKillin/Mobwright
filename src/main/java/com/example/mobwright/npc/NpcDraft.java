@@ -49,7 +49,7 @@ public final class NpcDraft extends Draft {
     }
 
     private static final List<String> ORDER = List.of("name", "title", "skin", "player-skin", "slim", "model", "looks-like", "scale", "equipment",
-            "look-at-players", "wander", "can-be-hurt", "health", "faction", "rank", "role");
+            "look-at-players", "wander", "can-be-hurt", "health", "faction", "rank", "role", "keep-distance", "skills");
 
     /** Its job, or empty. */
     private String role = "";
@@ -88,6 +88,7 @@ public final class NpcDraft extends Draft {
 
     @Override
     public String yaml() {
+        tidySkills();
         Map<String, Object> result = inOrder(ORDER, role.isEmpty() ? Map.of() : Map.of("role", writeRole()));
         if (!pages.isEmpty()) {
             Map<String, Object> dialog = new LinkedHashMap<>();
@@ -119,6 +120,13 @@ public final class NpcDraft extends Draft {
         }
         if (!answers.isEmpty()) result.put("answers", answers);
         return result;
+    }
+
+    /** One that casts at who it fights shouldn't run up to them, unless it has something in its hand to hit with. */
+    @Override
+    public Map<String, Object> addSpell(String spell, String when) {
+        if (List.of("timer", "fight").contains(when) && !options.containsKey("keep-distance") && gear("hand").isEmpty()) setText("keep-distance", "8");
+        return super.addSpell(spell, when);
     }
 
     // ------------------------------------------------------------------ job

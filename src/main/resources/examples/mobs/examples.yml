@@ -59,7 +59,7 @@ ember_brute:
       do:
         - skill: ground_slam
 
-    # With the MagicSpells mod installed, mobs can cast its spells. Remove the # signs to try it.
+    # With the Spellwright mod installed, mobs can cast its spells. Remove the # signs to try it.
     # - when: timer
     #   every: 6
     #   target: target

@@ -6,6 +6,7 @@ import com.example.mobwright.config.TextColors;
 import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.model.ModelLook;
 import com.example.mobwright.model.SkinFiles;
+import com.example.mobwright.skill.Skill;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -14,6 +15,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -30,13 +32,15 @@ import java.util.Map;
  * @param canBeHurt     false: only commands can remove it
  * @param faction       whose side it's on, or null
  * @param role          its job, or null
+ * @param keepDistance  how far it stays from who it fights, for casting spells. 0 walks up and hits
+ * @param skills        what it does when something happens, just like a mob
  * @param rank          its rank in its faction, 1 (a foot soldier) to 5 (the leader). Mods like Worldwright use it
  */
 public record NpcDefinition(String id, String file, Component name, @Nullable Component title,
                             String skin, String playerSkin, boolean slim, ModelLook model, @Nullable EntityType<?> looksLike, double scale,
                             Map<EquipmentSlot, ItemStack> equipment, boolean lookAtPlayers, int wander,
                             boolean canBeHurt, double health, @Nullable Dialog dialog,
-                            @Nullable String faction, @Nullable Role role, int rank) {
+                            @Nullable String faction, @Nullable Role role, int rank, int keepDistance, List<Skill> skills) {
 
     /** Reads one NPC. Problems are noted on the node, and then the result must not be used. */
     @Nullable
@@ -62,7 +66,8 @@ public record NpcDefinition(String id, String file, Component name, @Nullable Co
                 node.number("scale", 1, 0.1, 10), equipment == null ? Map.of() : equipment,
                 node.bool("look-at-players", true), node.integer("wander", 0, 0, 64),
                 node.bool("can-be-hurt", false), node.number("health", 20, 1, 1024),
-                Dialog.parse(node.get("dialog"), lookup), lookup.faction(node), Role.parse(node.get("role"), lookup), node.integer("rank", 1, 1, 5));
+                Dialog.parse(node.get("dialog"), lookup), lookup.faction(node), Role.parse(node.get("role"), lookup), node.integer("rank", 1, 1, 5), node.integer("keep-distance", 0, 0, 16),
+                Skill.parseForNpc(node, lookup));
         node.finish();
         return npc;
     }

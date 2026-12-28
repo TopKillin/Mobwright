@@ -46,7 +46,7 @@ public final class MobEvents {
 
     /**
      * Before any chunk loads, so mobs saved in the world find their definition right away.
-     * Last in line, so MagicSpells has loaded its spells by the time we check cast-spell.
+     * Last in line, so Spellwright has loaded its spells by the time we check cast-spell.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     static void onServerAboutToStart(ServerAboutToStartEvent event) {
@@ -94,10 +94,7 @@ public final class MobEvents {
         mob.getData(ModAttachments.AI_CHANGES).removeOthers(mob);
         if (definition.fireProof()) mob.clearFire();
         if (definition.bossBar() != null) BossBars.track(mob, definition.bossBar());
-        LivingEntity target = mob.getTarget();
-        Trigger change = Mobs.dataOf(mob).updateFight(target != null && target.isAlive());
-        if (change != null) SkillRunner.fire(mob, change, target);
-        SkillRunner.tickTimers(mob, definition);
+        SkillRunner.tick(mob);
     }
 
     @SubscribeEvent
@@ -138,7 +135,10 @@ public final class MobEvents {
         }
         if (!(event.getEntity() instanceof Mob mob) || mob.isRemoved()) return;
         MobDefinition definition = Mobs.definitionOf(mob);
-        if (definition == null) return;
+        if (definition == null) {
+            SkillRunner.fire(mob, Trigger.DEATH, killerOf(mob, event.getSource())); // it can be an NPC
+            return;
+        }
         if (!definition.keepNormalDrops()) mob.lootTable = BuiltInLootTables.EMPTY;
         SkillRunner.fire(mob, Trigger.DEATH, killerOf(mob, event.getSource()));
         definition.rewards().announce(mob);

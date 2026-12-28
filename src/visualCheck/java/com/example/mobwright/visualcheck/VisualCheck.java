@@ -153,7 +153,7 @@ public final class VisualCheck {
         at(470, () -> command("mobwright spawner list"));
         at(480, () -> shot("9-spawner-chat"));
 
-        // With MagicSpells in run/visual-check/mods: one mob for each spell, each aiming at the player.
+        // With Spellwright in run/visual-check/mods: one mob for each spell, each aiming at the player.
         at(490, () -> {
             command("mobwright spawner remove");
             command("kill @e[type=!player]");

@@ -23,7 +23,7 @@ import javax.annotation.Nullable;
 
 /** The NPC editor. */
 final class NpcEditorScreen extends EditorScreen<NpcDraft> {
-    private static final List<String> TABS = List.of("Look", "Gear", "Behaviour", "Role", "Dialog");
+    private static final List<String> TABS = List.of("Look", "Gear", "Behaviour", "Role", "Dialog", "Skills");
 
     private final List<String> factions;
     private int page;
@@ -43,7 +43,8 @@ final class NpcEditorScreen extends EditorScreen<NpcDraft> {
             case "Gear" -> gearRows();
             case "Behaviour" -> initBehaviour();
             case "Role" -> initRole();
-            default -> initDialog();
+            case "Dialog" -> initDialog();
+            default -> skillRows();
         }
     }
 
@@ -65,6 +66,7 @@ final class NpcEditorScreen extends EditorScreen<NpcDraft> {
         textRow(1, "Wanders", "wander", "0", "How many blocks it walks around its place. Empty or 0: stands still");
         flagRow(2, "Can be hurt", "can-be-hurt", false, "If it dies, it's gone from that spot");
         textRow(3, "Health", "health", "20", "Normally 20, like a player");
+        textRow(4, "Stays away", "keep-distance", "0", "For casting spells: how many blocks it stays from who it fights. Empty or 0: walks up and hits");
     }
 
     private static final Map<String, String> JOB_HINTS = Map.of(

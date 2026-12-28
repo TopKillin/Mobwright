@@ -1,6 +1,7 @@
 package com.example.mobwright.client;
 
 import com.example.mobwright.MobwrightMod;
+import com.example.mobwright.mob.MobDraft;
 import com.example.mobwright.network.EditorPayloads;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -12,10 +13,12 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import javax.annotation.Nullable;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
- * Goes from the skill editor to the Spell Forge of the MagicSpells mod and back.
+ * Goes from the skill editor to the Spell Forge of the Spellwright mod and back.
  * Like {@link com.example.mobwright.link.MagicSpellsLink}, it looks that mod up by name, so we never need it.
  */
 final class SpellForge {
@@ -30,7 +33,7 @@ final class SpellForge {
                 unsaved.setAccessible(true);
                 request = Class.forName(PACKAGE + "network.ForgeRequestPayload").getConstructor(String.class, String.class, String.class);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-                MobwrightMod.LOGGER.warn("This version of MagicSpells has no Spell Forge that we can open", e);
+                MobwrightMod.LOGGER.warn("This version of Spellwright has no Spell Forge that we can open", e);
             }
         }
     }
@@ -44,6 +47,19 @@ final class SpellForge {
     private static int waited;
 
     static boolean isAvailable() { return request != null; }
+
+    private static final String NEW = "Spell Forge...";
+
+    /** Lets the player choose from all spells, or make a new one first. */
+    static void choose(Screen from, Consumer<String> onChoose) {
+        Map<String, MobDraft.Hint> hints = new LinkedHashMap<>();
+        if (isAvailable()) hints.put(NEW, new MobDraft.Hint("", "Make a new one. Afterwards it's in this list"));
+        spells.forEach((id, text) -> hints.put(id, new MobDraft.Hint("", text)));
+        Minecraft.getInstance().setScreen(new HintPickerScreen(from, "Which spell?", hints, chosen -> {
+            if (chosen.equals(NEW)) open(from, null);
+            else onChoose.accept(chosen);
+        }));
+    }
 
     /** @param spell the forged spell to change, or null for a new one. The server decides whether this player may */
     static void open(Screen from, @Nullable String spell) {
@@ -86,6 +102,7 @@ final class SpellForge {
     static void receive(EditorPayloads.Spells payload) {
         spells = payload.spells();
         if (Minecraft.getInstance().screen instanceof SkillEditorScreen screen) screen.refresh();
+        else if (Minecraft.getInstance().screen instanceof EditorScreen<?> screen) screen.refresh();
     }
 
     static void clear() {

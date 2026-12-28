@@ -5,9 +5,12 @@ import com.example.mobwright.ModAttachments;
 import com.example.mobwright.ModEntities;
 import com.example.mobwright.editor.Draft;
 import com.example.mobwright.editor.EntryKind;
+import com.example.mobwright.mob.MobDraft;
 import com.example.mobwright.model.ModelLook;
 import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.npc.NpcEntity;
+import com.example.mobwright.skill.SkillParts;
+import com.example.mobwright.skill.Trigger;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
@@ -32,6 +35,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +77,8 @@ abstract class EditorScreen<D extends Draft> extends Screen {
     private final EntryKind kind;
     protected final String id;
     protected final D draft;
+    /** What's in the skills folder, and what each does. */
+    private final Map<String, String> sharedSkills;
     private final List<Label> labels = new ArrayList<>();
     protected int tab;
     /** The first row that shows of the list on this tab, if it has one. */
@@ -97,6 +103,7 @@ abstract class EditorScreen<D extends Draft> extends Screen {
         this.kind = payload.kind();
         this.id = payload.id();
         this.draft = draft;
+        this.sharedSkills = payload.skills();
         this.saved = draft.yaml();
         this.preview = new NpcEntity(ModEntities.NPC.get(), level);
     }
@@ -267,6 +274,57 @@ abstract class EditorScreen<D extends Draft> extends Screen {
                 .tooltip(Tooltip.create(Component.literal(hint))).bounds(x, y, w, 20).build());
         button.active = active;
     }
+
+    // ------------------------------------------------------------------ skills
+
+    /** What a skill can wait for. */
+    Map<String, SkillParts.Part> whens() {
+        Map<String, SkillParts.Part> whens = new LinkedHashMap<>(SkillParts.WHEN);
+        if (kind == EntryKind.NPC) whens.keySet().retainAll(Trigger.ids(Trigger.FOR_NPCS));
+        return whens;
+    }
+
+    private void chooseWhen(Consumer<String> onChoose) {
+        Map<String, MobDraft.Hint> hints = new LinkedHashMap<>();
+        whens().forEach((name, part) -> hints.put(name, new MobDraft.Hint(part.value(), part.text())));
+        minecraft.setScreen(new HintPickerScreen(this, "When should it happen?", hints, onChoose));
+    }
+
+    private void editSkill(Map<String, Object> skill) { minecraft.setScreen(new SkillEditorScreen(this, skill, sharedSkills)); }
+
+    /** The list of skills, with buttons to add one. */
+    protected void skillRows() {
+        List<Object> skills = draft.skills();
+        int x = formX();
+        int w = formWidth();
+        smallButton("Add skill", x, TOP, 60, "Something it does when something happens", true, () -> chooseWhen(when -> editSkill(draft.addSkill(when))));
+        int next = x + 62;
+        if (SpellForge.isAvailable() || !SpellForge.spells.isEmpty()) {
+            smallButton("Add spell", next, TOP, 60, "Casts any spell from Spellwright, also your own from the Spell Forge", true,
+                    () -> SpellForge.choose(this, spell -> chooseWhen(when -> editSkill(draft.addSpell(spell, when)))));
+            next += 62;
+        }
+        boolean scrolls = list(TOP + ROW + 2, skills.size(), (i, y) -> {
+            smallButton("^", x, y, 18, "Goes before the one above it", i > 0, () -> {
+                Collections.swap(skills, i, i - 1);
+                rebuildWidgets();
+            });
+            if (skills.get(i) instanceof Map<?, ?>) {
+                Map<String, Object> skill = Draft.mapOf(skills, i);
+                smallButton(font.plainSubstrByWidth(SkillParts.describe(skill), w - 50), x + 20, y, w - 40, "Click to change it", true, () -> editSkill(skill));
+            } else {
+                label("(see file)", x + 24, y + 6);
+            }
+            smallButton("x", x + w - 18, y, 18, "Remove this skill", true, () -> {
+                draft.removeSkill(i);
+                rebuildWidgets();
+            });
+        });
+        label(skills.isEmpty() ? "No skills yet" : scrolls ? "Scroll for more" : "Top to bottom", next + 6, TOP + 6);
+    }
+
+    /** The list of spells changed. */
+    void refresh() { rebuildWidgets(); }
 
     /** The names of our own files in a resource folder, without their ending. */
     static List<String> files(String folder, String ending) {

@@ -11,7 +11,7 @@ import java.util.Locale;
 
 /**
  * For other mods: lets their projectiles look like a Blockbench model from config/mobwright/models.
- * MagicSpells looks these methods up by name, so don't rename them or change what they need.
+ * Spellwright looks these methods up by name, so don't rename them or change what they need.
  */
 public final class ModelEffects {
     /**

@@ -96,7 +96,7 @@ public final class SkillParts {
         ACTIONS.put("give", new Part("Gives items to players", "item: bread, amount: 1"));
         ACTIONS.put("take", new Part("Takes items from players, not in Creative", "item: stick, amount: 1"));
         ACTIONS.put("command", new Part("Runs a command. @s is the target", "say Hello"));
-        ACTIONS.put("cast-spell", new Part("Casts a spell, if MagicSpells Neo is installed", "fireball"));
+        ACTIONS.put("cast-spell", new Part("Casts a spell from the Spellwright mod", "fireball"));
         ACTIONS.put("reputation", new Part("Changes what its faction thinks of players", "5"));
         ACTIONS.put("threat", new Part("Makes it more of a threat to the mob", "50"));
         ACTIONS.put("aura", new Part("Repeats something for a while", "seconds: 6, every: 1, do: [damage: 1]"));
@@ -152,6 +152,7 @@ public final class SkillParts {
     private static String describeStep(Object step) {
         String name = actionOf(step);
         Object value = step instanceof Map<?, ?> map ? map.get(name) : null;
+        if (name.equals("cast-spell")) return "cast " + text(value instanceof Map<?, ?> options ? options.get("spell") : value);
         return name.equals("skill") && value instanceof String id ? id : name;
     }
 

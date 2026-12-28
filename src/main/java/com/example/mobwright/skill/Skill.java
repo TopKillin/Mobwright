@@ -48,6 +48,9 @@ public record Skill(String key, @Nullable Trigger trigger, int every, @Nullable 
     /** Reads the {@code skills} list of a mob. */
     public static List<Skill> parseForMob(ConfigNode mob, GameLookup lookup) { return parseAll(mob, lookup, "", Trigger.FOR_MOBS); }
 
+    /** Reads the {@code skills} list of an NPC. */
+    public static List<Skill> parseForNpc(ConfigNode npc, GameLookup lookup) { return parseAll(npc, lookup, "", Trigger.FOR_NPCS); }
+
     /** Reads one skill of an item from the Itemwright mod. */
     @Nullable
     public static Skill parseForItem(String item, int number, ConfigNode skill, GameLookup lookup) {

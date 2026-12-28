@@ -314,9 +314,9 @@ public final class Actions {
         float power = (float) options.number("power", 1, 0, 1000);
         if (spell == null) return null;
         if (!MagicSpellsLink.isAvailable()) {
-            options.get("spell").warn("cast-spell does nothing without the MagicSpells mod");
+            options.get("spell").warn("cast-spell does nothing without the Spellwright mod");
         } else if (!MagicSpellsLink.hasSpell(spell)) {
-            options.get("spell").warn("MagicSpells has no spell called '" + spell + "'." + Suggest.closest(spell, MagicSpellsLink.spellNames()));
+            options.get("spell").warn("Spellwright has no spell called '" + spell + "'." + Suggest.closest(spell, MagicSpellsLink.spellNames()));
         }
         return (context, target) -> MagicSpellsLink.cast(context.user(), target, spell, power);
     }
@@ -612,7 +612,7 @@ public final class Actions {
     private static Action phase(ConfigNode options, GameLookup lookup) {
         String name = options.requiredText("name");
         return name == null ? null : (context, target) -> {
-            MobData data = Mobs.dataOf(context.user());
+            MobData data = Mobs.memoryOf(context.user());
             if (data != null) data.setPhase(name);
         };
     }

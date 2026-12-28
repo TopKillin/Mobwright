@@ -36,7 +36,7 @@ public final class EditorPayloads {
      *
      * @param factions the ones to choose from
      * @param skills   the skills in the skills folder, and in short what each does
-     * @param spells   the spells from the MagicSpells mod, and what each is. Empty without that mod
+     * @param spells   the spells from the Spellwright mod, and what each is. Empty without that mod
      */
     public record Open(EntryKind kind, String id, String file, String yaml, List<String> factions, Map<String, String> skills,
                        Map<String, String> spells) implements CustomPacketPayload {

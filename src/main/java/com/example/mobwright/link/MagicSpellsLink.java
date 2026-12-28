@@ -17,10 +17,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Lets mobs cast spells from the MagicSpells mod, if it's installed.
+ * Lets mobs cast spells from the Spellwright mod, if it's installed.
  *
  * This looks up the other mod's code by name while the game runs ("reflection") instead of importing it. That way
- * Mobwright can be built and played without MagicSpells. If that mod renames one of the things used here, the link
+ * Mobwright can be built and played without Spellwright. If that mod renames one of the things used here, the link
  * switches itself off and says so in the log.
  */
 public final class MagicSpellsLink {
@@ -28,7 +28,7 @@ public final class MagicSpellsLink {
     /** How the description of a spell from the Spell Forge starts. */
     public static final String FORGED = "Forged: ";
 
-    /** Null if MagicSpells isn't installed or isn't a version we understand. */
+    /** Null if Spellwright isn't installed or isn't a version we understand. */
     @Nullable private static final MagicSpellsLink INSTANCE = connect();
 
     private final Method findSpell;
@@ -84,10 +84,10 @@ public final class MagicSpellsLink {
         if (!ModList.get().isLoaded("magicspells")) return null;
         try {
             MagicSpellsLink link = new MagicSpellsLink();
-            MobwrightMod.LOGGER.info("Found MagicSpells: mobs can use cast-spell");
+            MobwrightMod.LOGGER.info("Found Spellwright: mobs can use cast-spell");
             return link;
         } catch (ReflectiveOperationException | LinkageError e) {
-            MobwrightMod.LOGGER.error("MagicSpells is installed, but this version doesn't work with cast-spell", e);
+            MobwrightMod.LOGGER.error("Spellwright is installed, but this version doesn't work with cast-spell", e);
             return null;
         }
     }
@@ -123,7 +123,7 @@ public final class MagicSpellsLink {
 
     private static boolean isForged(Object spell) { return INSTANCE.forgedSpell != null && INSTANCE.forgedSpell.isInstance(spell); }
 
-    /** Does nothing if MagicSpells or the spell isn't there. It costs no mana, and the spell's own cooldown doesn't count. */
+    /** Does nothing if Spellwright or the spell isn't there. It costs no mana, and the spell's own cooldown doesn't count. */
     public static void cast(LivingEntity caster, LivingEntity target, String spellName, float power) {
         Object spell = INSTANCE == null ? null : call(INSTANCE.findSpell, null, spellName);
         if (spell == null) return;
@@ -136,7 +136,7 @@ public final class MagicSpellsLink {
         String options = "mode=" + (held ? "partial" : "full");
         // "Instant" spells go where the caster looks, or happen around the caster. If they were given a target as well,
         // an arrow would appear at its feet instead of being shot, and some missiles would hit the ground in front of it.
-        // (In MagicSpells' code a "targeted" spell is a kind of instant spell, but those do need the target.)
+        // (In Spellwright' code a "targeted" spell is a kind of instant spell, but those do need the target.)
         if (INSTANCE.instantSpell.isInstance(spell) && !INSTANCE.targetedSpell.isInstance(spell)) options += ";targeting=none";
         try {
             Object subspell = INSTANCE.newSubspell.newInstance(spellName + "(" + options + ")");
@@ -153,7 +153,7 @@ public final class MagicSpellsLink {
         try {
             return method.invoke(on, arguments);
         } catch (InvocationTargetException e) {
-            throw new IllegalStateException("MagicSpells had a problem in " + method.getName(), e.getCause());
+            throw new IllegalStateException("Spellwright had a problem in " + method.getName(), e.getCause());
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
         }

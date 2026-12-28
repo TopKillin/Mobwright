@@ -27,7 +27,7 @@ repositories {
 
 // A second, tiny mod that is never shipped: it opens a test world, spawns the example mobs and takes screenshots.
 // Run it with "gradlew runVisualCheck" and look in run/visual-check/screenshots.
-// It plays with the finished mod jar, just like a player would, and adds MagicSpellsNeo and Itemwright if those projects are next to this one.
+// It plays with the finished mod jar, just like a player would, and adds Spellwright and Itemwright if those projects are next to this one.
 sourceSets {
     visualCheck {
         compileClasspath += main.output

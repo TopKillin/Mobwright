@@ -88,7 +88,7 @@ public final class MobData {
 
     /** Notices the start and end of a fight. Mobs often lose their target for a moment, so the end takes a second. */
     @Nullable
-    Trigger updateFight(boolean hasTarget) {
+    public Trigger updateFight(boolean hasTarget) {
         if (hasTarget) {
             boolean started = calmTicks < 0;
             calmTicks = 0;

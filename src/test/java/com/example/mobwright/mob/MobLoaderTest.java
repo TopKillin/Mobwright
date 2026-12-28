@@ -255,12 +255,12 @@ class MobLoaderTest {
         for (String word : words) assertTrue(problems.get(0).toString().contains(word), problems::toString);
     }
 
-    /** The tests run without MagicSpells, like most players will. */
+    /** The tests run without Spellwright, like most players will. */
     @Test
     void castSpellOnlyWarnsWithoutMagicSpells() throws Exception {
         MobLoader.Result result = load("a:\n  base: zombie\n  skills:\n    - when: attack\n      target: target\n      do:\n        - cast-spell: fireball\n");
         assertTrue(result.mobs().containsKey("a"));
         assertEquals(1, result.problems().size());
-        assertTrue(result.problems().get(0).toString().contains("without the MagicSpells mod"));
+        assertTrue(result.problems().get(0).toString().contains("without the Spellwright mod"));
     }
 }
