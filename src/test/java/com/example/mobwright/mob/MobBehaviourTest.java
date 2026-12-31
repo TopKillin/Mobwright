@@ -1,5 +1,6 @@
 package com.example.mobwright.mob;
 
+import com.example.mobwright.config.Placeholders;
 import com.example.mobwright.ModAttachments;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -357,6 +358,35 @@ class MobBehaviourTest {
         assertTrue(mob.isAlive());
         assertEquals("", mob.getData(ModAttachments.MODEL).model());
         assertInstanceOf(Zombie.class, mob);
+    }
+
+    @Test
+    void textsCanSayHowSomeoneIsDoing() throws Exception {
+        game.load("""
+                boss:
+                  base: zombie
+                  name: "The Boss"
+                  health: 100
+                  armor: 0
+                  boss-bar: { title: "&c%caster:name% %caster:health:0%/%caster:max-health%" }
+                """);
+        Mob mob = spawn("boss");
+        FakePlayer player = game.addPlayer(SPOT.add(4, 0, 0));
+        game.ticks(3);
+        ServerBossEvent bar = game.call(level -> BossBars.of(mob));
+        assertEquals("The Boss 100/100", bar.getName().getString());
+        game.run(level -> mob.hurt(level.damageSources().generic(), 25));
+        game.ticks(3);
+        assertEquals("The Boss 75/100", bar.getName().getString());
+        game.run(level -> {
+            player.setHealth(12.3f);
+            assertEquals("12.3 12 20 boss: 75, level 1", Placeholders.fill("%player:health% %player:health:0% %player:max_health% boss: %caster:health%, level %caster:level%", player, mob, null));
+            assertEquals("[] 0 overworld 0 0", Placeholders.fill("[%target:name%] %target:health% %player:world% %player:mana% %player:reputation%", player, mob, null));
+            assertEquals("50% of 100%", Placeholders.fill("50% of 100%", player, mob, null));
+            mob.setCustomName(net.minecraft.network.chat.Component.literal("Salt & Pepper &c"));
+            assertEquals("Salt & Pepper &c", com.example.mobwright.config.TextColors.parse(Placeholders.fill("%caster:name%", player, mob, null)).getString());
+            assertEquals("tell " + player.getScoreboardName() + " " + mob.getStringUUID(), Placeholders.fillCommand("tell %player:name% %caster:name%", player, mob));
+        });
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.example.mobwright.spawning;
 import com.example.mobwright.MobwrightMod;
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
+import com.example.mobwright.config.Placeholders;
 import com.example.mobwright.config.TextColors;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
@@ -66,9 +67,8 @@ public record SpawnEffects(@Nullable ParticleOptions particle, int amount, @Null
     private void tell(ServerLevel level, List<Vec3> spots) {
         if (message == null || spots.isEmpty()) return;
         Vec3 where = spots.getFirst();
-        Component text = TextColors.parse(message);
         for (ServerPlayer player : level.players()) {
-            if (player.position().distanceTo(where) <= range) player.sendSystemMessage(text);
+            if (player.position().distanceTo(where) <= range) player.sendSystemMessage(TextColors.parse(Placeholders.fill(message, player, null, null)));
         }
     }
 
@@ -108,6 +108,7 @@ public record SpawnEffects(@Nullable ParticleOptions particle, int amount, @Null
             options.finish();
         }
         Holder<SoundEvent> sound = node.has("sound") ? lookup.find(node.get("sound"), BuiltInRegistries.SOUND_EVENT, "sound") : null;
+        Placeholders.check(node.get("message"));
         SpawnEffects effects = new SpawnEffects(particle, amount, sound, node.text("message", null),
                 (int) Math.round(node.number("warning", 0, 0, 60) * 20), node.number("message-range", 32, 1, 512));
         node.finish();

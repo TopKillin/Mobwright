@@ -183,7 +183,7 @@ final class NpcEditorScreen extends EditorScreen<NpcDraft> {
 
         // What it says.
         MultiLineEditBox text = new MultiLineEditBox(font, x, TOP + 24, w, 46,
-                Component.literal("What the NPC says. {player} becomes the player's name"), Component.literal("Text"));
+                Component.literal("What the NPC says. {player} becomes the player's name. Codes like %player:health% work too"), Component.literal("Text"));
         text.setCharacterLimit(4000);
         text.setValue(current.text);
         text.setValueListener(value -> current.text = value);

@@ -91,7 +91,7 @@ public final class SkillParts {
         ACTIONS.put("launch", new Part("Throws it up in the air", "0.6"));
         ACTIONS.put("effect", new Part("A potion effect", "id: slowness, seconds: 5, level: 1"));
         ACTIONS.put("remove-effect", new Part("Takes away an effect, or all", "poison"));
-        ACTIONS.put("message", new Part("A chat message. {mob}, {player} and {level} are filled in", "&cRun, {player}!"));
+        ACTIONS.put("message", new Part("A chat message. {mob}, {player}, {level} and codes like %player:health% are filled in", "&cRun, {player}!"));
         ACTIONS.put("title", new Part("Big text on the screen", "text: '&cPhase two', seconds: 3"));
         ACTIONS.put("give", new Part("Gives items to players", "item: bread, amount: 1"));
         ACTIONS.put("take", new Part("Takes items from players, not in Creative", "item: stick, amount: 1"));

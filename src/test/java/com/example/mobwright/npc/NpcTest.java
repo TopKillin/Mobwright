@@ -164,6 +164,14 @@ class NpcTest {
     }
 
     @Test
+    void whatTheySayCanHaveCodes() {
+        NpcEntity npc = place("tom");
+        ServerPlayer player = game.addPlayer(SPOT.add(2, 0, 0));
+        game.run(level -> assertEquals("Hi " + player.getGameProfile().getName() + ", I'm Tom. You have 20 health",
+                Conversations.fillIn("&aHi {player}, I'm %caster:name%. You have %player:health% health", player, npc).getString()));
+    }
+
+    @Test
     void talkingWalksThroughThePages() {
         NpcEntity npc = place("tom");
         ServerPlayer player = game.addPlayer(SPOT.add(2, 0, 0));

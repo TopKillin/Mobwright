@@ -233,6 +233,8 @@ class MobLoaderTest {
     @Test
     void explainsBossBarMistakes() throws Exception {
         assertProblem("a:\n  base: zombie\n  boss-bar: { color: rad }\n", 3, "Did you mean 'red'?");
+        assertProblem("a:\n  base: zombie\n  boss-bar: { title: \"%caster:helth%\" }\n", 3, "Did you mean 'health'?");
+        assertProblem("a:\n  base: zombie\n  boss-bar: { title: \"%target:mana%\" }\n", 3, "needs the Spellwright mod");
         assertProblem("a:\n  base: zombie\n  boss-bar: { segments: 7 }\n", 3, "1, 6, 10, 12 or 20");
         assertProblem("a:\n  base: zombie\n  boss-bar: maybe\n", 3, "true or false");
         assertNull(load("a:\n  base: zombie\n  boss-bar: false\n").mobs().get("a").bossBar());

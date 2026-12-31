@@ -243,6 +243,38 @@ final class EffectCheck {
                     check.onServer(level -> NpcCheck.expect(far > 8 && mob.getZ() < 4, "the husk came from " + far + " to " + mob.getZ()));
                     check.command("kill @e[type=!player]");
                 }),
+
+                // Codes in the lore of an item and in what an NPC says, with Spellwright filling in the magic.
+                new Step(20, () -> {
+                    try {
+                        Files.writeString(MobwrightMod.folder().resolveSibling("itemwright/items/check-codes.yml"), "check_charm:\n  item: stick\n  name: Charm\n  lore: [ \"&7Life: &c%player:health:0%\", \"&7Mana: &b%player:mana:0%/%player:max-mana%\" ]\n");
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                    check.command("itemwright reload");
+                    check.command("clear @a");
+                }),
+                new Step(5, () -> check.command("itemwright give @s check_charm")),
+                new Step(30, () -> {
+                    var lines = minecraft.player.getInventory().getItem(0).getTooltipLines(net.minecraft.world.item.Item.TooltipContext.of(minecraft.level),
+                            minecraft.player, net.minecraft.world.item.TooltipFlag.NORMAL).stream().map(net.minecraft.network.chat.Component::getString).toList();
+                    NpcCheck.expect(lines.stream().anyMatch(line -> line.matches("Life: \\d+")) && lines.stream().anyMatch(line -> line.matches("Mana: \\d+/[1-9]\\d*")), "the lore is filled in: " + lines);
+                    minecraft.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(minecraft.player));
+                    check.onServer(level -> {
+                        var player = level.players().getFirst();
+                        String said = com.example.mobwright.config.Placeholders.fill("%player:mana:0%/%player:max-mana% %player:magic-level% %caster:mana%", player, player, player);
+                        NpcCheck.expect(said.matches("\\d+/[1-9]\\d* [1-9]\\d* \\d+(\\.\\d+)?"), "Spellwright fills in the magic: " + said);
+                    });
+                }),
+                new Step(5, () -> {
+                    check.shot("g1-lore");
+                    minecraft.setScreen(null);
+                    try {
+                        Files.deleteIfExists(MobwrightMod.folder().resolveSibling("itemwright/items/check-codes.yml"));
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                }),
         };
         for (Step step : steps) {
             tick += step.pause();

@@ -47,6 +47,8 @@ public final class MagicSpellsLink {
     private final Class<?> instantSpell;
     private final Class<?> targetedSpell;
     private final Constructor<?> newSpellData;
+    /** Null in versions without it. */
+    @Nullable private final Method fillIn;
 
     private MagicSpellsLink() throws ReflectiveOperationException {
         Class<?> manager = Class.forName(PACKAGE + "SpellManager");
@@ -68,6 +70,16 @@ public final class MagicSpellsLink {
         instantSpell = Class.forName(PACKAGE + "InstantSpell");
         targetedSpell = Class.forName(PACKAGE + "TargetedSpell");
         newSpellData = data.getConstructor(LivingEntity.class, LivingEntity.class, float.class);
+        fillIn = findFillIn(data);
+    }
+
+    @Nullable
+    private static Method findFillIn(Class<?> data) {
+        try {
+            return Class.forName("com.example.magicspells.variables.Placeholders").getMethod("replace", String.class, data, LivingEntity.class);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
     }
 
     @Nullable
@@ -136,7 +148,7 @@ public final class MagicSpellsLink {
         String options = "mode=" + (held ? "partial" : "full");
         // "Instant" spells go where the caster looks, or happen around the caster. If they were given a target as well,
         // an arrow would appear at its feet instead of being shot, and some missiles would hit the ground in front of it.
-        // (In Spellwright' code a "targeted" spell is a kind of instant spell, but those do need the target.)
+        // (In Spellwright's code a "targeted" spell is a kind of instant spell, but those do need the target.)
         if (INSTANCE.instantSpell.isInstance(spell) && !INSTANCE.targetedSpell.isInstance(spell)) options += ";targeting=none";
         try {
             Object subspell = INSTANCE.newSubspell.newInstance(spellName + "(" + options + ")");
@@ -146,6 +158,16 @@ public final class MagicSpellsLink {
             call(INSTANCE.castSubspell, subspell, data, true);
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
             throw new IllegalStateException("Couldn't cast " + spellName, e);
+        }
+    }
+
+    /** Lets Spellwright fill in a code like {@code %player:mana%}. Without it, or with an older version, the code stays as it is. */
+    public static String fill(String code, @Nullable LivingEntity player, @Nullable LivingEntity caster, @Nullable LivingEntity target) {
+        if (INSTANCE == null || INSTANCE.fillIn == null) return code;
+        try {
+            return (String) call(INSTANCE.fillIn, null, code, INSTANCE.newSpellData.newInstance(caster, target, 1f), player);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
         }
     }
 

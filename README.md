@@ -1007,6 +1007,35 @@ saved. It can be 64 blocks long, wide and high. Files made with Minecraft's own 
 **From a dialog or skill:** the action `build: cottage` puts a building where its target is. With options:
 `build: { building: cottage, turn: 90, materials: false }`. The carpenter in `npcs/workers.yml` does this when you ask.
 
+### Codes in texts
+
+Codes like `%player:health%` turn into a real value. They are the same ones as in Spellwright and Itemwright. They work in what
+NPCs say and the answers, in `message`, `title` and `command` actions, in the `title` of a boss bar and in the `message` of a spawner:
+
+```yaml
+dialog: "You look tired, %player:name%. Only %player:mana:0% mana left?"
+boss-bar: { title: "&cThe King  %caster:health:0%/%caster:max-health%" }
+```
+
+`%player:...%` is whoever reads it, `%caster:...%` the mob or NPC it comes from, and `%target:...%` whoever that is fighting or
+talking to. A boss bar is the same for everyone, so it has no `player`, and the message of a spawner only has `player`.
+
+Start with who it's about, then what to show. A number can end with how many decimals you want: `%player:health:0%`.
+
+| After `player:`, `caster:` or `target:` | It becomes |
+|---|---|
+| `name`, `health`, `max-health`, `world`, `x`, `y`, `z`, `xp-level` | As you'd expect. `xp-level` is 0 for mobs |
+| `level`, `faction` | The level of a mob, and the name of its faction |
+| `reputation` | Only with `player:`. What the faction of the mob or NPC thinks of them |
+| `mana`, `max-mana`, `magic-level` | From Spellwright |
+| `rank:fireball`, `cooldown:fireball` | The mastery rank of a spell, and the seconds until it's ready. From Spellwright |
+| `resource:heat`, `max-resource:heat` | Another resource from Spellwright's `config.yml` |
+
+Variables of Spellwright, like `%var:souls%`, work too. The magic ones need Spellwright 0.1.0-beta.9 or newer.
+A mistake is shown when you type `/mobwright reload`.
+
+The short ones, like `{player}`, still work.
+
 ## 10. Blockbench models
 
 1. In Blockbench, make a **Bedrock Entity** model (or a *GeckoLib Animated Model*, if you have that plugin).

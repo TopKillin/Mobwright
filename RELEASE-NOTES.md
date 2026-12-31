@@ -9,13 +9,12 @@ Build your own mobs and NPCs for Minecraft 1.21.1, in the game or in simple text
 - NPCs with skins, dialogs and jobs: traders, guards, followers and workers
 - Blockbench models, factions and spawners
 
-**New in this version:**
+**New in this version: codes in texts**
 
-- **NPCs can have skills**, just like mobs: cast spells, shoot, heal, summon and more. There's a new Skills tab in the NPC editor
-- **Add spell**: choose any Spellwright spell for a mob or NPC, also your own from the Spell Forge, and then when it's cast
-- NPCs can stay at a distance while they fight, with `keep-distance`. The editor sets it when you give a spell to an NPC with empty hands
-- With Spellwright 0.1.0-beta.8 (the new name of MagicSpells), the same forged spell works for players and for mobs. You don't have to change *Affects* any more
-- For Itemwright items: `when: hook`, for fishing rods
+- Texts can show real values: `%player:health%`, `%caster:name%`, `%target:health:0%` and more. They work in what NPCs say, in chat messages, big texts and commands, in boss bars and in the message of a spawner
+- With Spellwright 0.1.0-beta.9 or newer also `%player:mana%`, `%player:magic-level%`, the rank and cooldown of a spell, and your own variables
+- The level of a mob, its faction, and a player's reputation with it: `%caster:level%`, `%caster:faction%`, `%player:reputation%`
+- Mistakes in a code are shown when you reload
 
 **Optional mods:** With [Itemwright](https://github.com/TopKillin/Itemwright), mobs can drop, wear and trade your own items. [Worldwright](https://github.com/TopKillin/Worldwright) uses these mobs and NPCs in factions that claim land and send raids. With Spellwright 0.1.0-beta.8 or newer, mobs and NPCs can cast its spells, and Spell Forge projectiles can carry your models.
 

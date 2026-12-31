@@ -2,7 +2,7 @@ package com.example.mobwright.mob;
 
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.Suggest;
-import com.example.mobwright.config.TextColors;
+import com.example.mobwright.config.Placeholders;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.BossEvent;
 
@@ -14,11 +14,11 @@ import java.util.Locale;
 /**
  * The bar at the top of the screen, as described in a mob file.
  *
- * @param title     null means the mob's own name
+ * @param title     as it's written in the file. Null means the mob's own name
  * @param range     players within this many blocks see it
  * @param darkenSky makes it gloomy while the bar is showing
  */
-public record BossBar(@Nullable Component title, BossEvent.BossBarColor color, BossEvent.BossBarOverlay style,
+public record BossBar(@Nullable String title, BossEvent.BossBarColor color, BossEvent.BossBarOverlay style,
                       double range, boolean darkenSky) {
     public static final List<String> COLORS =
             Arrays.stream(BossEvent.BossBarColor.values()).map(color -> color.name().toLowerCase(Locale.ROOT)).toList();
@@ -33,6 +33,7 @@ public record BossBar(@Nullable Component title, BossEvent.BossBarColor color, B
                     ? new BossBar(null, BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS, 32, false) : null;
         }
         String title = node.text("title", null);
+        Placeholders.check(node.get("title"));
 
         String colorName = node.text("color", "red");
         int color = COLORS.indexOf(colorName);
@@ -55,7 +56,7 @@ public record BossBar(@Nullable Component title, BossEvent.BossBarColor color, B
             }
         };
 
-        BossBar bar = new BossBar(title == null ? null : TextColors.parse(title), BossEvent.BossBarColor.values()[color], style,
+        BossBar bar = new BossBar(title, BossEvent.BossBarColor.values()[color], style,
                 node.number("range", 32, 1, 256), node.bool("darken-sky", false));
         node.finish();
         return bar;

@@ -128,7 +128,7 @@ public interface Condition {
     }
 
     /** A player's is their XP level. */
-    static int levelOf(LivingEntity user) {
+    public static int levelOf(LivingEntity user) {
         if (user instanceof net.minecraft.world.entity.player.Player player) return player.experienceLevel;
         MobData data = Mobs.memoryOf(user);
         return data == null ? 1 : data.level();

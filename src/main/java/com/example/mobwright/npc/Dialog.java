@@ -1,5 +1,6 @@
 package com.example.mobwright.npc;
 
+import com.example.mobwright.config.Placeholders;
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Suggest;
@@ -40,6 +41,7 @@ public record Dialog(Map<String, Page> pages) {
         if (node == null) return null;
         if (!node.isMap()) {
             String text = node.asText();
+            Placeholders.check(node);
             return text == null ? null : new Dialog(Map.of(START, new Page(text, List.of())));
         }
         if (!node.has(START)) {
@@ -69,11 +71,13 @@ public record Dialog(Map<String, Page> pages) {
     private static Page parsePage(ConfigNode node, List<String> pageNames, GameLookup lookup) {
         ConfigNode options = node.asOptions("text");
         String text = options.requiredText("text");
+        Placeholders.check(options.get("text"));
         if (text != null && text.isEmpty()) options.get("text").error("this page is empty. What should the NPC say?");
         List<Answer> answers = new ArrayList<>();
         for (ConfigNode item : options.items("answers")) {
             ConfigNode answer = item.asOptions("text");
             String says = answer.requiredText("text");
+            Placeholders.check(answer.get("text"));
             if (says != null && says.isEmpty()) answer.get("text").error("this answer has no text");
             String goTo = answer.text("go-to", null);
             if (goTo != null && !pageNames.contains(goTo)) {

@@ -1,5 +1,6 @@
 package com.example.mobwright.npc;
 
+import com.example.mobwright.config.Placeholders;
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Suggest;
@@ -64,6 +65,7 @@ public sealed interface Role {
         ConfigNode options = node.asOptions("type");
         String type = options.requiredText("type");
         if (type == null) return null;
+        Placeholders.check(options.get("answer"));
         Role role = switch (type) {
             case "trader" -> {
                 List<Trade> trades = new ArrayList<>();

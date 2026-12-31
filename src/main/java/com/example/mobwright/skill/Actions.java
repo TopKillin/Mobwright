@@ -3,6 +3,7 @@ package com.example.mobwright.skill;
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
 import com.example.mobwright.config.Suggest;
+import com.example.mobwright.config.Placeholders;
 import com.example.mobwright.config.TextColors;
 import com.example.mobwright.effect.EffectEntity;
 import com.example.mobwright.effect.EffectLook;
@@ -259,12 +260,18 @@ public final class Actions {
                 target.addEffect(new MobEffectInstance(effect, ticks, level - 1, false, particles, true), context.user());
     }
 
+    /** The target of a text is whoever is on the other side, or else the reader. */
+    private static String fill(String text, SkillContext context, LivingEntity reader) {
+        return Placeholders.fill(text, reader, context.user(), context.other() == null ? reader : context.other());
+    }
+
     @Nullable
     private static Action.OnMob message(ConfigNode options, GameLookup lookup) {
         String text = options.requiredText("text");
+        Placeholders.check(options.get("text"));
         return text == null ? null : (context, target) -> {
             if (target instanceof Player player) {
-                player.sendSystemMessage(TextColors.parse(text
+                player.sendSystemMessage(TextColors.parse(fill(text, context, player)
                         .replace("{player}", player.getGameProfile().getName())
                         .replace("{mob}", context.user().getDisplayName().getString())
                         .replace("{level}", String.valueOf(Condition.levelOf(context.user())))));
@@ -301,9 +308,10 @@ public final class Actions {
     @Nullable
     private static Action.OnMob command(ConfigNode options, GameLookup lookup) {
         String command = options.requiredText("run");
+        Placeholders.check(options.get("run"));
         return command == null ? null : (context, target) -> {
             CommandSourceStack source = target.createCommandSourceStack().withPermission(2).withSuppressedOutput();
-            context.level().getServer().getCommands().performPrefixedCommand(source, command
+            context.level().getServer().getCommands().performPrefixedCommand(source, Placeholders.fillCommand(command, target, context.user())
                     .replace("{player}", target.getScoreboardName()));
         };
     }
@@ -435,12 +443,14 @@ public final class Actions {
     private static Action.OnMob title(ConfigNode options, GameLookup lookup) {
         String text = options.requiredText("text");
         String subtitle = options.text("subtitle", "");
+        Placeholders.check(options.get("text"));
+        Placeholders.check(options.get("subtitle"));
         int ticks = Skill.ticks(options.number("seconds", 3, 0.1, 60));
         return text == null ? null : (context, target) -> {
             if (!(target instanceof ServerPlayer player)) return;
             player.connection.send(new ClientboundSetTitlesAnimationPacket(10, ticks, 10));
-            player.connection.send(new ClientboundSetSubtitleTextPacket(TextColors.parse(subtitle)));
-            player.connection.send(new ClientboundSetTitleTextPacket(TextColors.parse(text)));
+            player.connection.send(new ClientboundSetSubtitleTextPacket(TextColors.parse(fill(subtitle, context, player))));
+            player.connection.send(new ClientboundSetTitleTextPacket(TextColors.parse(fill(text, context, player))));
         };
     }
 

@@ -1,5 +1,7 @@
 package com.example.mobwright.mob;
 
+import com.example.mobwright.config.Placeholders;
+import com.example.mobwright.config.TextColors;
 import com.example.mobwright.MobwrightMod;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerBossEvent;
@@ -26,11 +28,15 @@ public final class BossBars {
     /** Called every tick for every living mob that should have a bar. */
     static void track(Mob mob, BossBar settings) {
         if (SHOWN.containsKey(mob)) return;
-        Component title = settings.title() != null ? settings.title() : mob.getDisplayName();
-        ServerBossEvent bar = new ServerBossEvent(title, settings.color(), settings.style());
+        ServerBossEvent bar = new ServerBossEvent(titleOf(mob, settings), settings.color(), settings.style());
         bar.setDarkenScreen(settings.darkenSky());
         SHOWN.put(mob, new Shown(settings, bar));
         update(mob, SHOWN.get(mob));
+    }
+
+    /** Everyone sees the same bar, so there's no player to say something about. */
+    private static Component titleOf(Mob mob, BossBar settings) {
+        return settings.title() == null ? mob.getDisplayName() : TextColors.parse(Placeholders.fill(settings.title(), null, mob, mob.getTarget()));
     }
 
     /** After a reload the bars are made again with the new settings. */
@@ -65,6 +71,8 @@ public final class BossBars {
 
     private static void update(Mob mob, Shown shown) {
         ServerBossEvent bar = shown.bar();
+        // Only sent to players when it says something else.
+        if (shown.settings().title() != null && shown.settings().title().indexOf('%') >= 0) bar.setName(titleOf(mob, shown.settings()));
         bar.setProgress(Math.clamp(mob.getHealth() / mob.getMaxHealth(), 0f, 1f));
         ServerLevel level = (ServerLevel) mob.level();
         double range = shown.settings().range();

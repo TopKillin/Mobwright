@@ -1,6 +1,7 @@
 package com.example.mobwright.npc;
 
 import com.example.mobwright.MobwrightMod;
+import com.example.mobwright.config.Placeholders;
 import com.example.mobwright.config.TextColors;
 import com.example.mobwright.faction.Faction;
 import com.example.mobwright.faction.Factions;
@@ -118,8 +119,8 @@ public final class Conversations {
                 fillIn(text, player, npc), choices.stream().map(choice -> fillIn(choice.text(), player, npc)).toList()));
     }
 
-    private static Component fillIn(String text, ServerPlayer player, NpcEntity npc) {
-        return TextColors.parse(text.replace("{player}", player.getGameProfile().getName())
+    static Component fillIn(String text, ServerPlayer player, NpcEntity npc) {
+        return TextColors.parse(Placeholders.fill(text, player, npc, player).replace("{player}", player.getGameProfile().getName())
                 .replace("{npc}", npc.getDisplayName().getString()));
     }
 
