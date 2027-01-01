@@ -3,6 +3,7 @@ package com.example.mobwright.npc;
 import com.example.mobwright.config.Placeholders;
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
+import com.example.mobwright.config.Needs;
 import com.example.mobwright.config.Suggest;
 import com.example.mobwright.faction.Faction;
 import com.example.mobwright.skill.Actions;
@@ -30,8 +31,9 @@ public record Dialog(Map<String, Page> pages) {
      * @param steps things that happen when it's chosen, the same ones that mob skills can do
      * @param minReputation only players with at least this much reputation with the NPC's faction see it
      * @param maxReputation and at most this much
+     * @param needs which players see it, by class and job
      */
-    public record Answer(String text, @Nullable String goTo, List<Skill.Step> steps, int minReputation, int maxReputation) {}
+    public record Answer(String text, @Nullable String goTo, List<Skill.Step> steps, int minReputation, int maxReputation, Needs needs) {}
 
     public Page start() { return pages.get(START); }
 
@@ -85,7 +87,7 @@ public record Dialog(Map<String, Page> pages) {
             }
             answers.add(new Answer(says == null ? "" : says, goTo, Actions.parseSteps(answer, "do", lookup, true),
                     answer.integer("min-reputation", Faction.MIN, Faction.MIN, Faction.MAX),
-                    answer.integer("max-reputation", Faction.MAX, Faction.MIN, Faction.MAX)));
+                    answer.integer("max-reputation", Faction.MAX, Faction.MIN, Faction.MAX), Needs.parse(answer)));
             answer.finish();
         }
         if (answers.size() > MAX_ANSWERS) node.error("a page can have at most " + MAX_ANSWERS + " answers");

@@ -81,6 +81,8 @@ public final class MobwrightClient {
             case EditorPayloads.Open open -> {
                 if (minecraft.level == null) return;
                 SpellForge.spells = open.spells();
+                NeedsScreen.classes = open.classes();
+                NeedsScreen.jobs = open.jobs();
                 ManagerScreen back = managerBehind(minecraft.screen);
                 minecraft.setScreen(open.kind() == EntryKind.MOB ? new MobEditorScreen(open, minecraft.level, back)
                         : new NpcEditorScreen(open, minecraft.level, back));

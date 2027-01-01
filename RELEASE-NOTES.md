@@ -9,7 +9,14 @@ Build your own mobs and NPCs for Minecraft 1.21.1, in the game or in simple text
 - NPCs with skins, dialogs and jobs: traders, guards, followers and workers
 - Blockbench models, factions and spawners
 
-**New in this version: codes in texts**
+**New in this version: classes and jobs** (with Spellwright 0.1.0-beta.10 or newer)
+
+- NPCs look at who you are: answers, trades, a whole shop or hiring someone can be for some classes, job levels or magic levels only, with `needs: { class: fire_mage }`
+- Choose it in the NPC editor: the **all** button next to an answer or trade, or on the Role tab
+- Skills and drops can look at it too, with the new conditions `class`, `job-level` and `magic-level`. So a boss can drop something else for every class
+- Texts can show `%player:class%`, `%player:subclass%` and `%player:job-level:miner%`
+
+**Codes in texts**
 
 - Texts can show real values: `%player:health%`, `%caster:name%`, `%target:health:0%` and more. They work in what NPCs say, in chat messages, big texts and commands, in boss bars and in the message of a spawner
 - With Spellwright 0.1.0-beta.9 or newer also `%player:mana%`, `%player:magic-level%`, the rank and cooldown of a spell, and your own variables

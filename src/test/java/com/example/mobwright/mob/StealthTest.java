@@ -148,6 +148,7 @@ class StealthTest {
             guard.hurt(level.damageSources().playerAttack(player), 4);
             assertEquals(8, guard.getHealth(), 0.6, "a normal hit");
         });
+        game.ticks(1);
         assertTrue(game.<Boolean>call(level -> guard.hasEffect(MobEffects.MOVEMENT_SPEED)), "if: { spotted: true }");
     }
 
@@ -253,8 +254,9 @@ class StealthTest {
     void hearsNoisesAndGoesToLook() {
         Mob guard = still("guard", SPOT);
         Player player = game.addPlayer(SPOT.add(0, 0, -8));
-        game.run(level -> level.gameEvent(player, GameEvent.BLOCK_DESTROY, SPOT.add(0, 0, -8)));
+        // All at once, because the game goes on in between and then it may be calm again.
         game.call(level -> {
+            level.gameEvent(player, GameEvent.BLOCK_DESTROY, SPOT.add(0, 0, -8));
             Awareness awareness = Stealth.awarenessOf(guard);
             assertEquals(Awareness.State.SUSPICIOUS, awareness.state());
             assertEquals(SPOT.add(0, 0, -8), awareness.lookAt());
@@ -263,9 +265,11 @@ class StealthTest {
         });
         // A noise from a "noise" action only distracts.
         Mob other = still("guard", SPOT.add(20, 0, 0));
-        game.run(level -> Stealth.noise(level, SPOT.add(20, 0, 5), 1, null));
-        assertEquals(Awareness.State.SUSPICIOUS, state(other));
-        assertEquals(0, game.<Float>call(level -> Stealth.awarenessOf(other).meter()), 0.001);
+        game.run(level -> {
+            Stealth.noise(level, SPOT.add(20, 0, 5), 1, null);
+            assertEquals(Awareness.State.SUSPICIOUS, Stealth.awarenessOf(other).state());
+            assertEquals(0, Stealth.awarenessOf(other).meter(), 0.001);
+        });
     }
 
     @Test

@@ -37,9 +37,11 @@ public final class EditorPayloads {
      * @param factions the ones to choose from
      * @param skills   the skills in the skills folder, and in short what each does
      * @param spells   the spells from the Spellwright mod, and what each is. Empty without that mod
+     * @param classes  the classes of that mod, and what they are called
+     * @param jobs     and its jobs
      */
     public record Open(EntryKind kind, String id, String file, String yaml, List<String> factions, Map<String, String> skills,
-                       Map<String, String> spells) implements CustomPacketPayload {
+                       Map<String, String> spells, Map<String, String> classes, Map<String, String> jobs) implements CustomPacketPayload {
         public static final Type<Open> TYPE = EditorPayloads.type("editor_open");
         public static final StreamCodec<RegistryFriendlyByteBuf, Open> CODEC = StreamCodec.of((buffer, open) -> {
             EntryKind.STREAM_CODEC.encode(buffer, open.kind);
@@ -49,8 +51,10 @@ public final class EditorPayloads {
             NAMES.encode(buffer, open.factions);
             DESCRIBED.encode(buffer, open.skills);
             DESCRIBED.encode(buffer, open.spells);
+            DESCRIBED.encode(buffer, open.classes);
+            DESCRIBED.encode(buffer, open.jobs);
         }, buffer -> new Open(EntryKind.STREAM_CODEC.decode(buffer), buffer.readUtf(), buffer.readUtf(), LONG_TEXT.decode(buffer),
-                NAMES.decode(buffer), DESCRIBED.decode(buffer), DESCRIBED.decode(buffer)));
+                NAMES.decode(buffer), DESCRIBED.decode(buffer), DESCRIBED.decode(buffer), DESCRIBED.decode(buffer), DESCRIBED.decode(buffer)));
 
         @Override
         public Type<Open> type() { return TYPE; }

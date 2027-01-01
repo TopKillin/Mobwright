@@ -107,6 +107,7 @@ final class SpellForge {
 
     static void clear() {
         spells = Map.of();
+        NeedsScreen.classes = NeedsScreen.jobs = Map.of();
         back = null;
     }
 

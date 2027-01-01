@@ -2,12 +2,14 @@ package com.example.mobwright.skill;
 
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
+import com.example.mobwright.config.Needs;
 import com.example.mobwright.config.Suggest;
 import com.example.mobwright.mob.Minions;
 import com.example.mobwright.mob.MobData;
 import com.example.mobwright.mob.Mobs;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -22,6 +24,15 @@ import java.util.function.Predicate;
 @FunctionalInterface
 public interface Condition {
     boolean test(SkillContext context);
+
+    /** About the class, job or magic level of the player who uses this, or is on the other side. */
+    record PlayerIs(Needs.Need need) implements Condition {
+        @Override
+        public boolean test(SkillContext context) {
+            LivingEntity who = context.user() instanceof Player ? context.user() : context.other() instanceof Player ? context.other() : Targeter.targetOf(context);
+            return need.isMet(who instanceof ServerPlayer player ? player : null);
+        }
+    }
 
     /** Reads an {@code if:} block. All conditions in it have to be true. */
     static List<Condition> parseAll(@Nullable ConfigNode node, GameLookup lookup) {
@@ -97,6 +108,7 @@ public interface Condition {
         flag(node, "sneaking", conditions, context -> context.user().isCrouching());
         flag(node, "spotted", conditions, context -> com.example.mobwright.stealth.Stealth.isSpotted(context.user()));
         flag(node, "by-player", conditions, context -> context.other() instanceof Player);
+        for (Needs.Need need : Needs.read(node)) conditions.add(new PlayerIs(need));
         if (node.has("biome")) {
             Predicate<Holder<Biome>> biomes = lookup.biomes(node, "biome");
             conditions.add(context -> biomes.test(context.level().getBiome(context.user().blockPosition())));
@@ -110,7 +122,10 @@ public interface Condition {
             }
         }
         if (node.has("not")) {
-            for (Condition condition : parseAll(node.get("not"), lookup)) conditions.add(context -> !condition.test(context));
+            for (Condition condition : parseAll(node.get("not"), lookup)) {
+                // The opposite of something that isn't checked isn't checked either.
+                conditions.add(condition instanceof PlayerIs about ? new PlayerIs(about.need().opposite()) : context -> !condition.test(context));
+            }
         }
         if (node.has("any")) {
             List<Condition> options = parseAll(node.get("any"), lookup);

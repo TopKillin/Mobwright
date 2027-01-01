@@ -57,6 +57,9 @@ public final class SkillParts {
         IF.put("sneaking", new Part("It sneaks. true or false", "true"));
         IF.put("spotted", new Part("A mob: it has spotted someone. A player: a mob has spotted them", "false"));
         IF.put("by-player", new Part("A player hit it, killed it, clicked it...", "true"));
+        IF.put("class", new Part("The player has this Spellwright class or subclass. any is every class. Or several: [fire_mage, cleric]", "any"));
+        IF.put("job-level", new Part("The player has at least this level in a Spellwright job", "miner: 10"));
+        IF.put("magic-level", new Part("The player has at least this magic level in Spellwright", "5"));
         IF.put("biome", new Part("It's in this biome, or a group like \"#is_forest\"", "plains"));
         IF.put("time", new Part("day or night", "night"));
         IF.put("not", new Part("None of these is true", "phase: angry"));

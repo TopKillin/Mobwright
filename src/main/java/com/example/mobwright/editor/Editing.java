@@ -8,6 +8,7 @@ import com.example.mobwright.config.Problems;
 import com.example.mobwright.config.YamlText;
 import com.example.mobwright.mob.MobDefinition;
 import com.example.mobwright.link.MagicSpellsLink;
+import com.example.mobwright.link.RolesLink;
 import com.example.mobwright.mob.Mobs;
 import com.example.mobwright.network.EditorPayloads;
 import com.example.mobwright.npc.Dialog;
@@ -43,9 +44,11 @@ public final class Editing {
     /** Shows the editor, or tells the player in chat why not. */
     public static void open(ServerPlayer player, EntryKind kind, String id) {
         if (!mayEdit(player)) return;
+        RolesLink.Source roles = RolesLink.source;
         try {
             PacketDistributor.sendToPlayer(player, new EditorPayloads.Open(kind, id, kind.fileOf(id) == null ? "" : kind.fileOf(id),
-                    YamlText.write(Map.of(id, read(kind, id))), Mobs.factions().keySet().stream().sorted().toList(), sharedSkills(), MagicSpellsLink.choices()));
+                    YamlText.write(Map.of(id, read(kind, id))), Mobs.factions().keySet().stream().sorted().toList(), sharedSkills(), MagicSpellsLink.choices(),
+                    roles == null ? Map.of() : roles.classes(), roles == null ? Map.of() : roles.jobs()));
         } catch (IOException | YAMLException e) {
             player.sendSystemMessage(Component.literal("Can't edit this " + kind.label() + ": " + e.getMessage()));
         }

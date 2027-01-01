@@ -3,6 +3,7 @@ package com.example.mobwright.npc;
 import com.example.mobwright.config.Placeholders;
 import com.example.mobwright.config.ConfigNode;
 import com.example.mobwright.config.GameLookup;
+import com.example.mobwright.config.Needs;
 import com.example.mobwright.config.Suggest;
 import com.example.mobwright.faction.Faction;
 import com.example.mobwright.work.Job;
@@ -22,16 +23,18 @@ public sealed interface Role {
      * @param restockTicks   how long after the first sale everything is back in stock
      * @param friendDiscount what friends of its faction pay less, from 0 to 1
      * @param answer         what the player says to see the goods, if it also has a dialog
+     * @param needs          who it sells to, by class and job
      */
-    record Trader(List<Trade> trades, int restockTicks, double friendDiscount, String answer) implements Role {}
+    record Trader(List<Trade> trades, int restockTicks, double friendDiscount, String answer, Needs needs) implements Role {}
 
     /**
      * @param key        tells trades apart when remembering what was sold
      * @param price      one or two stacks
      * @param stock      how many times it can be bought before it runs out
      * @param reputation only players with at least this much see it
+     * @param needs      and only these, by class and job
      */
-    record Trade(String key, ItemStack item, List<ItemStack> price, int stock, int reputation) {}
+    record Trade(String key, ItemStack item, List<ItemStack> price, int stock, int reputation, Needs needs) {}
 
     /**
      * @param range    how far from its place it protects
@@ -45,8 +48,9 @@ public sealed interface Role {
      * @param ticks  how long it stays. 0 is forever
      * @param fights helps its boss in a fight
      * @param answer what the player says to hire it
+     * @param needs  who can hire it, by class and job
      */
-    record Follower(@Nullable ItemStack price, int ticks, boolean fights, double damage, String answer) implements Role {}
+    record Follower(@Nullable ItemStack price, int ticks, boolean fights, double damage, String answer, Needs needs) implements Role {}
 
     /**
      * @param jobs    the most important one first
@@ -75,13 +79,13 @@ public sealed interface Role {
                 }
                 if (!options.has("trades")) options.warn("this trader has no trades yet");
                 yield new Trader(List.copyOf(trades), minutes(options, "restock", 20), options.chance("friend-discount", 0),
-                        options.text("answer", "What do you sell?"));
+                        options.text("answer", "What do you sell?"), Needs.parse(options));
             }
             case "guard" -> new Guard(options.number("damage", 3, 0, 1000), options.integer("range", 16, 2, 48),
                     options.bool("monsters", true), lookup.mobIds(options, "ignores"));
             case "follower" -> new Follower(options.has("price") ? lookup.amountOfItem(options.get("price")) : null,
                     minutes(options, "time", 20), options.bool("fights", true), options.number("damage", 3, 0, 1000),
-                    options.text("answer", "Come with me"));
+                    options.text("answer", "Come with me"), Needs.parse(options));
             case "worker" -> new Worker(Job.parseAll(options, lookup), options.integer("range", 16, 2, 32), night(options), options.text("storage", ""),
                     options.number("speed", 1, 0.1, 20), options.text("answer", "How is the work going?"));
             default -> {
@@ -122,7 +126,7 @@ public sealed interface Role {
         if (!node.has("price")) node.error("'price' is missing");
         if (price.size() > 2) node.get("price").error("a price can have at most 2 different items");
         Trade trade = new Trade(key.toString(), item, List.copyOf(price), node.integer("stock", Integer.MAX_VALUE, 1, Integer.MAX_VALUE),
-                node.integer("reputation", Faction.MIN, Faction.MIN, Faction.MAX));
+                node.integer("reputation", Faction.MIN, Faction.MIN, Faction.MAX), Needs.parse(node));
         node.finish();
         return item == null || price.isEmpty() ? null : trade;
     }

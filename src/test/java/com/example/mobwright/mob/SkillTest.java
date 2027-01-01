@@ -140,6 +140,7 @@ class SkillTest {
         Mob thrower = spawn("thrower");
         Mob pig = spawn("minecraft:pig", SPOT.add(0, 0, 8), false);
         hit(thrower, pig, 1);
+        game.ticks(1);
         assertEquals(1, effects().size());
         EffectEntity axe = effects().getFirst();
         assertTrue(axe.look().item().is(Items.IRON_AXE));
@@ -151,6 +152,7 @@ class SkillTest {
         assertFalse(game.<Boolean>call(level -> axe.shouldBeSaved()), "it isn't kept in the world");
 
         hit(thrower, pig, 1);
+        game.ticks(1);
         EffectEntity second = effects().getFirst();
         game.run(level -> thrower.discard());
         waitUntil("no axe is left behind if the thrower disappears", 20, second::isRemoved);
@@ -171,6 +173,7 @@ class SkillTest {
         Mob shower = spawn("shower");
         Mob pig = spawn("minecraft:pig", SPOT.add(0, 0, 4), false);
         hit(shower, pig, 1);
+        game.ticks(1);
         List<EffectEntity> shown = effects();
         assertEquals(2, shown.size());
         game.run(level -> pig.teleportTo(SPOT.x + 3, SPOT.y, SPOT.z));

@@ -62,6 +62,8 @@ public final class Conversations {
         List<Choice> jobChoices = jobChoices(player, npc, definition.role());
         if (definition.dialog() != null) {
             show(player, npc, definition.dialog(), definition.dialog().start(), jobChoices);
+        } else if (missing(player, npc, definition.role()) != null) {
+            player.displayClientMessage(Component.empty().append(npc.getDisplayName()).append(": " + missing(player, npc, definition.role())), true);
         } else if (definition.role() instanceof Role.Trader trader) {
             Shop.open(player, npc, trader);
         } else if (npc.role() instanceof Role.Worker) { // also one that another mod put to work
@@ -73,8 +75,16 @@ public final class Conversations {
         }
     }
 
+    /** Why this player can't use its shop or hire it. Null if they can. Someone who hired it can always send it home. */
+    @Nullable
+    private static String missing(ServerPlayer player, NpcEntity npc, @Nullable Role role) {
+        if (role instanceof Role.Trader trader) return trader.needs().missing(player);
+        return role instanceof Role.Follower follower && npc.boss() != player ? follower.needs().missing(player) : null;
+    }
+
     /** What the NPC's job adds to its first page. */
     private static List<Choice> jobChoices(ServerPlayer player, NpcEntity npc, @Nullable Role role) {
+        if (missing(player, npc, role) != null) return List.of();
         if (role instanceof Role.Trader trader) return List.of(new Choice(trader.answer(), () -> Shop.open(player, npc, trader)));
         if (role instanceof Role.Worker worker) {
             return List.of(new Choice(worker.answer(), () -> show(player, npc, npc.worker().status(), List.of(new Choice("Goodbye", () -> {})))));
@@ -96,7 +106,7 @@ public final class Conversations {
         int reputation = faction == null ? 0 : Factions.reputation(player, faction);
         List<Choice> choices = new ArrayList<>();
         for (Dialog.Answer answer : page.answers()) {
-            if (reputation < answer.minReputation() || reputation > answer.maxReputation()) continue;
+            if (reputation < answer.minReputation() || reputation > answer.maxReputation() || !answer.needs().areMet(player)) continue;
             choices.add(new Choice(answer.text(), () -> {
                 SkillRunner.run(npc, player, answer.steps());
                 if (answer.goTo() == null) return;

@@ -200,6 +200,7 @@ final class EffectCheck {
                 }),
                 new Step(20, () -> check.onServer(level -> {
                     mob = Mobs.spawnAny(level, "husk", new Vec3(3.5, -60, 12.5), 180);
+                    mob.setNoAi(true); // or it may walk out of the way
                     mob.setPersistenceRequired();
                 })),
                 new Step(150, () -> {

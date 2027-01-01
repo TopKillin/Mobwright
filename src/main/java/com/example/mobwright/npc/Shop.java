@@ -43,7 +43,7 @@ final class Shop implements Merchant {
         Faction faction = Factions.of(npc);
         int reputation = faction == null ? Faction.MAX : Factions.reputation(customer, faction);
         boolean friend = faction != null && Factions.standing(customer, faction) == Faction.Standing.FRIENDLY;
-        this.trades = trader.trades().stream().filter(trade -> reputation >= trade.reputation()).toList();
+        this.trades = trader.trades().stream().filter(trade -> reputation >= trade.reputation() && trade.needs().areMet(customer)).toList();
         for (Role.Trade trade : trades) {
             List<ItemCost> price = trade.price().stream().map(Shop::cost).toList();
             MerchantOffer offer = new MerchantOffer(price.get(0), price.size() > 1 ? Optional.of(price.get(1)) : Optional.empty(),

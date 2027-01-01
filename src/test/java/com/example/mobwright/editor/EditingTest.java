@@ -134,7 +134,7 @@ class EditingTest {
     @Test
     void theSpellsToChooseFromReachThePlayer() {
         var open = new EditorPayloads.Open(EntryKind.MOB, "imp", "mobs/test.yml", "imp: {}", List.of("bandits"), Map.of("nova", "damage"),
-                Map.of("my_bolt", "Forged: My Bolt"));
+                Map.of("my_bolt", "Forged: My Bolt"), Map.of("fire_mage", "Fire Mage"), Map.of("smith", "Smith"));
         var buffer = new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), game.call(level -> level.registryAccess()),
                 net.neoforged.neoforge.network.connection.ConnectionType.NEOFORGE);
         EditorPayloads.Open.CODEC.encode(buffer, open);

@@ -196,6 +196,7 @@ class MobBehaviourTest {
         long deadline = System.currentTimeMillis() + 20_000;
         long[] strengthAt = new long[1];
         while (strengthAt[0] == 0 && System.currentTimeMillis() < deadline) {
+            game.ticks(1);
             game.run(level -> {
                 // It lasts 100 ticks, so what's left tells exactly when it began, however late we look.
                 if (mob.hasEffect(MobEffects.DAMAGE_BOOST)) {

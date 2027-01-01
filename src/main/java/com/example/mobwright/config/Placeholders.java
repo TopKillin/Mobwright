@@ -23,7 +23,7 @@ public final class Placeholders {
     /** What every player and creature has. */
     private static final Set<String> OWN = Set.of("name", "health", "max-health", "world", "x", "y", "z", "xp-level", "level", "reputation", "faction");
     /** Only Spellwright knows these. Without it they are 0. */
-    private static final Set<String> MAGIC = Set.of("mana", "max-mana", "magic-level"), MAGIC_OF = Set.of("rank", "cooldown", "resource", "max-resource");
+    private static final Set<String> MAGIC = Set.of("mana", "max-mana", "magic-level", "class", "subclass"), MAGIC_OF = Set.of("rank", "cooldown", "resource", "max-resource", "job-level");
     /** Also variables of Spellwright, like %var:souls%. */
     public static final Pattern CODE = Pattern.compile("%(?:(?<who>player|caster|target):(?<key>[\\w-]+)(?::(?<rest>[^%]+))?|(?<var>(?:var|castervar|targetvar|playervar):[^%]+))%",
             Pattern.CASE_INSENSITIVE);
@@ -50,7 +50,7 @@ public final class Placeholders {
                 String value = MagicSpellsLink.fill(code.group(), player, caster, target);
                 // An older Spellwright leaves it as it is.
                 boolean known = code.group("var") != null || MAGIC.contains(keyOf(code)) || MAGIC_OF.contains(keyOf(code));
-                return Matcher.quoteReplacement(!value.equals(code.group()) ? value : known ? "0" : "");
+                return Matcher.quoteReplacement(!value.equals(code.group()) ? value : known && !keyOf(code).endsWith("class") ? "0" : "");
             }
             LivingEntity who = switch (code.group("who").toLowerCase(Locale.ROOT)) {
                 case "caster" -> caster;
@@ -92,7 +92,7 @@ public final class Placeholders {
             boolean variable = code.group("var") != null, magic = variable || MAGIC.contains(keyOf(code)) || MAGIC_OF.contains(keyOf(code));
             if (magic) {
                 if (!MagicSpellsLink.isAvailable()) node.warn(code.group() + " needs the Spellwright mod");
-                else if (!variable && MAGIC_OF.contains(keyOf(code)) && code.group("rest") == null) node.warn(code.group() + " needs a name too, like %player:" + keyOf(code) + (keyOf(code).endsWith("resource") ? ":mana%" : ":fireball%"));
+                else if (!variable && MAGIC_OF.contains(keyOf(code)) && code.group("rest") == null) node.warn(code.group() + " needs a name too, like %player:" + keyOf(code) + (keyOf(code).endsWith("resource") ? ":mana%" : keyOf(code).equals("job-level") ? ":miner%" : ":fireball%"));
             } else if (!OWN.contains(keyOf(code))) {
                 List<String> all = Stream.of(OWN, MAGIC, MAGIC_OF).flatMap(Set::stream).sorted().toList();
                 node.warn(code.group() + " isn't something it can show. Use one of " + String.join(", ", all) + "." + Suggest.closest(keyOf(code), all));

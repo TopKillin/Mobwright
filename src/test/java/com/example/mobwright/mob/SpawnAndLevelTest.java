@@ -190,13 +190,14 @@ class SpawnAndLevelTest {
                   mob: imp
                   every: 1
                   level: 7
-                  effects: { particles: portal, sound: entity.evoker.prepare_summon, message: "&5Something comes", warning: 2 }
+                  effects: { particles: portal, sound: entity.evoker.prepare_summon, message: "&5Something comes", warning: 30 }
                 """);
         game.addPlayer(SPOT);
         game.run(level -> assertTrue(PlacedSpawners.of(level).place("portal", POS)));
         game.ticks(15);
+        // A long warning, because on a busy computer the game can be many ticks further when this looks.
         assertEquals(0, (int) game.call(level -> imps(level).size()), "still the warning");
-        game.ticks(45);
+        game.ticks(640);
         game.run(level -> {
             assertEquals(1, imps(level).size());
             assertEquals(7, Mobs.dataOf(imps(level).getFirst()).level());

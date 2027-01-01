@@ -359,7 +359,7 @@ class FactionAndRoleTest {
     void followersHelpAndRememberTheirBoss() {
         NpcEntity helper = place("helper", SPOT);
         ServerPlayer player = game.addPlayer(SPOT.add(2, 0, 0));
-        game.run(level -> helper.hire(player, new Role.Follower(null, 0, true, 6, "")));
+        game.run(level -> helper.hire(player, new Role.Follower(null, 0, true, 6, "", com.example.mobwright.config.Needs.NONE)));
         Mob pig = spawn("minecraft:pig", SPOT.add(4, 0, 0), false);
         game.run(level -> {
             player.tickCount = 200;

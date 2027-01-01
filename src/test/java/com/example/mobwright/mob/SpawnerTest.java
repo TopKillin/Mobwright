@@ -83,6 +83,7 @@ class SpawnerTest {
         long[] backAt = new long[1];
         long deadline = System.currentTimeMillis() + 20_000;
         while (backAt[0] == 0 && System.currentTimeMillis() < deadline) {
+            game.ticks(1);
             game.run(level -> {
                 if (!cows(level).isEmpty()) backAt[0] = level.getGameTime() - cows(level).getFirst().tickCount;
             });

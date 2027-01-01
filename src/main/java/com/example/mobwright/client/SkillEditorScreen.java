@@ -134,7 +134,10 @@ final class SkillEditorScreen extends Screen {
                 conditions.clear();
                 conditions.putAll(renamed);
             });
-            flowBox(fieldX + 132, y, w - 132 - 20, conditions.get(name), hint(SkillParts.IF, name), value -> conditions.put(name, value == null ? "" : value));
+            Map<String, String> known = name.equals("class") ? NeedsScreen.classes : name.equals("job-level") ? NeedsScreen.jobs : Map.of();
+            int button = known.isEmpty() ? 0 : 20;
+            if (button > 0) smallButton("v", fieldX + w - 20 - 20, y, 18, "Choose one", () -> NeedsScreen.choose(this, name, conditions));
+            flowBox(fieldX + 132, y, w - 132 - 20 - button, conditions.get(name), hint(SkillParts.IF, name), value -> conditions.put(name, value == null ? "" : value));
             smallButton("x", x + width - 16 - 18, y, 18, "Remove this condition", () -> {
                 conditions.remove(name);
                 if (conditions.isEmpty()) skill.remove("if");
@@ -280,7 +283,10 @@ final class SkillEditorScreen extends Screen {
 
     /** A box for a value as it's written in the file. It turns red while it can't be read, and then nothing changes. */
     private EditBox flowBox(int x, int y, int w, @Nullable Object value, String hint, Consumer<Object> onChange) {
-        EditBox box = textBox(x, y, w, YamlText.flow(value), hint, text -> {});
+        return readAsValue(textBox(x, y, w, YamlText.flow(value), hint, text -> {}), onChange);
+    }
+
+    static EditBox readAsValue(EditBox box, Consumer<Object> onChange) {
         box.setResponder(text -> {
             try {
                 onChange.accept(YamlText.readFlow(text));

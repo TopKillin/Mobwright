@@ -25,6 +25,8 @@ import javax.annotation.Nullable;
 final class NpcEditorScreen extends EditorScreen<NpcDraft> {
     private static final List<String> TABS = List.of("Look", "Gear", "Behaviour", "Role", "Dialog", "Skills");
 
+    private static final int NEEDS_WIDTH = 34;
+
     private final List<String> factions;
     private int page;
 
@@ -96,6 +98,7 @@ final class NpcEditorScreen extends EditorScreen<NpcDraft> {
                 roleRow(3, "Minutes", "time", "20", "How long it stays with you. 0 is forever");
                 roleFlagRow(4, "Fights", "fights", "Helps you in a fight");
                 roleRow(5, "Damage", "damage", "3", "Per hit or arrow. A sword adds its own damage");
+                needsRow(6, "Who can hire it");
             }
             case "trader" -> initTrades();
             case "worker" -> {
@@ -122,9 +125,12 @@ final class NpcEditorScreen extends EditorScreen<NpcDraft> {
         roleRow(2, "Restock", "restock", "20", "Minutes until things with a limited stock are back. The stock itself is set in the file");
         int x = formX();
         int w = formWidth();
-        int itemWidth = (w - 24) * 2 / 5;
-        int priceWidth = (w - 24 - itemWidth) / 2;
-        int headerY = TOP + 3 * ROW;
+        boolean some = NeedsScreen.isUseful(draft.roleOptions());
+        if (some) needsRow(3, "Who can buy");
+        int right = some || draft.trades().stream().anyMatch(NeedsScreen::isUseful) ? 24 + NEEDS_WIDTH + 2 : 24;
+        int itemWidth = (w - right) * 2 / 5;
+        int priceWidth = (w - right - itemWidth) / 2;
+        int headerY = TOP + (some ? 4 : 3) * ROW;
         label("For", x + itemWidth + 2, headerY + 4);
         label("And for", x + itemWidth + priceWidth + 4, headerY + 4);
 
@@ -142,6 +148,7 @@ final class NpcEditorScreen extends EditorScreen<NpcDraft> {
             textBox(x, y, itemWidth, NpcDraft.tradeItem(trade), 1000, "What the player gets, like 3 bread", value -> NpcDraft.setTradeItem(trade, value));
             textBox(x + itemWidth + 2, y, priceWidth, NpcDraft.price(trade, 0), 1000, "What it costs, like 1 emerald", value -> NpcDraft.setPrice(trade, 0, value));
             textBox(x + itemWidth + priceWidth + 4, y, priceWidth, NpcDraft.price(trade, 1), 1000, "Optional: a second item it costs", value -> NpcDraft.setPrice(trade, 1, value));
+            if (right > 24) addRenderableWidget(NeedsScreen.button(this, trade, x + w - 20 - NEEDS_WIDTH, y, NEEDS_WIDTH));
             smallButton("x", x + w - 18, y, 18, "Remove this trade", true, () -> {
                 draft.removeTrade(i);
                 rebuildWidgets();
@@ -193,7 +200,8 @@ final class NpcEditorScreen extends EditorScreen<NpcDraft> {
         int headerY = TOP + 74;
         int goToWidth = Math.min(100, w / 4);
         int commandWidth = Math.min(130, w / 4);
-        int textWidth = w - goToWidth - commandWidth - 28;
+        boolean some = !NeedsScreen.classes.isEmpty() || current.answers.stream().anyMatch(answer -> NeedsScreen.isUseful(answer.options()));
+        int textWidth = w - goToWidth - commandWidth - 28 - (some ? NEEDS_WIDTH + 2 : 0);
         int goToX = x + textWidth + 2;
         int commandX = goToX + goToWidth + 2;
         label("Answers", x, headerY + 4);
@@ -226,6 +234,7 @@ final class NpcEditorScreen extends EditorScreen<NpcDraft> {
                     ? "This answer does other things. Change them in the file under \"do:\""
                     : "Optional. @s is the player, like: give @s bread", command == null ? value -> {} : answer::setCommand);
             commandBox.setEditable(command != null);
+            if (some) addRenderableWidget(NeedsScreen.button(this, answer.options(), x + w - 22 - NEEDS_WIDTH, y, NEEDS_WIDTH));
             smallButton("x", x + w - 20, y, 20, "Remove this answer", true, () -> {
                 current.answers.remove(answer);
                 rebuildWidgets();
@@ -238,6 +247,13 @@ final class NpcEditorScreen extends EditorScreen<NpcDraft> {
         page = number;
         firstRow = 0;
         rebuildWidgets();
+    }
+
+    /** Only with Spellwright: a button to choose which classes and jobs the NPC's own job is for. */
+    private void needsRow(int row, String label) {
+        if (!NeedsScreen.isUseful(draft.roleOptions())) return;
+        labelRow(row, label);
+        addRenderableWidget(NeedsScreen.button(this, draft.roleOptions(), formX() + LABEL_WIDTH, TOP + row * ROW, formWidth() - LABEL_WIDTH));
     }
 
     private void roleRow(int row, String label, String key, String normally, String hint) {

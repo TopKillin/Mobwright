@@ -42,6 +42,9 @@ public final class NpcDraft extends Draft {
             return command instanceof String text ? text : null;
         }
 
+        /** With "needs" in it, if not everyone sees this answer. */
+        public Map<String, Object> options() { return other; }
+
         public void setCommand(String command) {
             actions = new ArrayList<>();
             if (!command.isBlank()) actions.add(new LinkedHashMap<>(Map.of("command", command)));
@@ -135,7 +138,8 @@ public final class NpcDraft extends Draft {
 
     public void setRole(String role) { this.role = role; }
 
-    private Map<String, Object> roleOptions() { return roleOptions.computeIfAbsent(role, key -> new LinkedHashMap<>()); }
+    /** The options of its job. */
+    public Map<String, Object> roleOptions() { return roleOptions.computeIfAbsent(role, key -> new LinkedHashMap<>()); }
 
     public String roleText(String key) { return textOf(roleOptions().get(key)); }
 

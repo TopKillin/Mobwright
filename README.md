@@ -238,6 +238,7 @@ Add `once: true` to a skill that should happen only one time in the mob's life.
 | `has-effect: strength` | It has this potion effect |
 | `on-fire`, `in-water`, `raining`, `sneaking` | `true` or `false` |
 | `by-player: true` | It was a player who hit it, killed it, clicked it and so on |
+| `class: fire_mage`, `job-level: { miner: 10 }`, `magic-level: 5` | The player has this in Spellwright, see [Classes and jobs](#classes-and-jobs-from-spellwright) |
 | `spotted: true` | A mob: it has spotted someone. A player: a mob with senses has spotted them. `false` for the opposite |
 | `biome: plains` | Or several, or a group like `"#is_forest"` |
 | `time: night` | Or `day` |
@@ -873,6 +874,7 @@ guard:
 | `skills` | The same as the [skills of mobs](#skills), but without `when: alert`. See below |
 
 - An answer can be only for some players: `min-reputation: 50` or `max-reputation: 0`, with the NPC's faction.
+- Or only for some classes and job levels, see [Classes and jobs](#classes-and-jobs-from-spellwright).
 - An answer can do more than run a command, like `give` or `cast-spell`, but that can only be written in the file.
   The editor shows *(see file)* for those and leaves them alone.
 - The editor only rewrites the options you changed. `#` comments inside those are lost, all others stay.
@@ -934,6 +936,54 @@ with the player for `time` minutes (0 is forever), fights with them, and then go
 send it home early. It doesn't follow through portals.
 
 Guards and followers normally can't be hurt, like all NPCs. With `can-be-hurt: true` they can die, and then they're gone.
+
+### Classes and jobs from Spellwright
+
+With Spellwright 0.1.0-beta.10 or newer, NPCs look at the class, the job levels and the magic level of a player:
+
+```yaml
+fire_master:
+  name: "&6Ignis"
+  dialog:
+    start:
+      text: "Welcome, %player:class%."
+      answers:
+        - { text: I want to learn about fire, needs: { not: { class: any } }, do: [ command: ms class set @s fire_mage ] }
+        - { text: Teach me more, needs: { class: fire_mage, magic-level: 10 }, go-to: secret }
+        - { text: Goodbye }
+    secret: "Then listen..."
+tool_seller:
+  name: Greta
+  role:
+    type: trader
+    trades:
+      - { item: iron_pickaxe, price: 5 emerald }
+      - { item: diamond_pickaxe, price: 20 emerald, needs: { job-level: { miner: 15 } } }
+```
+
+`needs` works for an answer, for one trade, and under `role` for a whole shop or for who can hire a follower. Others don't see that answer or trade.
+
+| Under `needs` (all of it has to be true) | The player |
+|---|---|
+| `class: fire_mage` | Has this class or subclass. Or one of several: `[fire_mage, cleric]`. `any` is everyone who has a class |
+| `job-level: { smith: 10 }` | Has at least this level in a job, or in all of several |
+| `magic-level: 5` | Has at least this magic level |
+| `not: { class: fire_mage }` | None of these is true |
+
+The names are the ids in Spellwright's `classes.yml`, so your own classes and jobs work too.
+
+**In the editor** there's a button next to every answer and trade that says **all** or **some**. Click it to choose. On the Role tab it's **Who can buy** or
+**Who can hire it**.
+
+Under `if` in skills and drops the first three are conditions of their own. They look at the player who hit, killed or clicked the mob, or who it's fighting:
+
+```yaml
+drops:
+  - { item: blaze_rod, if: { class: fire_mage } }
+  - { item: bone, if: { not: { class: fire_mage } } }
+```
+
+In the skills of an item from Itemwright they look at whoever uses it. Without Spellwright, or with its classes or jobs switched off, none of this is checked.
 
 ### Workers
 
@@ -1028,6 +1078,7 @@ Start with who it's about, then what to show. A number can end with how many dec
 | `level`, `faction` | The level of a mob, and the name of its faction |
 | `reputation` | Only with `player:`. What the faction of the mob or NPC thinks of them |
 | `mana`, `max-mana`, `magic-level` | From Spellwright |
+| `class`, `subclass`, `job-level:miner` | From Spellwright 0.1.0-beta.10 or newer |
 | `rank:fireball`, `cooldown:fireball` | The mastery rank of a spell, and the seconds until it's ready. From Spellwright |
 | `resource:heat`, `max-resource:heat` | Another resource from Spellwright's `config.yml` |
 
