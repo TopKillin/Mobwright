@@ -192,6 +192,17 @@ class NeedsTest {
         assertTrue(draft.yaml().contains("class: mage"), draft.yaml());
     }
 
+    /** The first choice for something that was for everyone. This once crashed the game. */
+    @Test
+    void theEditorAddsTheFirstOne() {
+        for (String role : List.of("{ type: follower }", "follower", "{ type: follower, needs: mage }")) {
+            NpcDraft draft = new NpcDraft("helper", "helper:\n  role: " + role + "\n  dialog: { start: { text: Hi, answers: [ Bye ] } }");
+            com.example.mobwright.editor.Draft.mapIn(draft.roleOptions(), "needs").put("class", "mage");
+            com.example.mobwright.editor.Draft.mapIn(draft.pages.getFirst().answers.getFirst().options(), "needs").put("class", "priest");
+            assertTrue(draft.yaml().contains("mage") && draft.yaml().contains("priest"), draft.yaml());
+        }
+    }
+
     @Test
     void theExampleInTheReadmeWorks() throws Exception {
         RolesLink.source = null; // it has the names of the real Spellwright

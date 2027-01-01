@@ -70,6 +70,7 @@ public final class VisualCheck {
         if (only.isEmpty() || only.equals("stealth")) tick = new StealthCheck(this, minecraft).addSteps(tick);
         if (only.isEmpty() || only.equals("effects")) tick = new EffectCheck(this, npcs, minecraft).addSteps(tick);
         if (only.isEmpty() || only.equals("roles")) tick = new RolesCheck(this, npcs, minecraft).addSteps(tick);
+        if (only.isEmpty() || only.equals("customers")) tick = new CustomerCheck(this, npcs, minecraft).addSteps(tick);
         if (only.isEmpty() || only.equals("items")) tick = new ItemCheck(this, minecraft).addSteps(tick); // last, because it ends with a night full of monsters
         if (only.equals("models")) tick = new ModelCheck(this, npcs, minecraft).addSteps(tick); // not in the full check, see build.gradle
         at(tick + 5, minecraft::stop);

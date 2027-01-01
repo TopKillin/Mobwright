@@ -152,10 +152,10 @@ public abstract class Draft {
         return (Map<String, Object>) list.get(index);
     }
 
-    /** A map inside another one, after making sure it can be changed. */
+    /** A map inside another one, after making sure it can be changed. Made if it isn't there yet, or if there's something else. */
     @SuppressWarnings("unchecked")
     public static Map<String, Object> mapIn(Map<String, Object> map, String key) {
-        if (!(map.get(key) instanceof LinkedHashMap)) map.put(key, new LinkedHashMap<>((Map<String, Object>) map.get(key)));
+        if (!(map.get(key) instanceof LinkedHashMap)) map.put(key, new LinkedHashMap<>(mapOrEmpty(map.get(key))));
         return (Map<String, Object>) map.get(key);
     }
 

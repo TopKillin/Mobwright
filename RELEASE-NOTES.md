@@ -9,7 +9,9 @@ Build your own mobs and NPCs for Minecraft 1.21.1, in the game or in simple text
 - NPCs with skins, dialogs and jobs: traders, guards, followers and workers
 - Blockbench models, factions and spawners
 
-**New in this version: classes and jobs** (with Spellwright 0.1.0-beta.10 or newer)
+**Fixed in this version:** choosing a class or job in the NPC editor crashed the game, if that answer, trade or role was for everyone until then. If you have 0.1.0-beta.9, please update.
+
+**Classes and jobs** (with Spellwright 0.1.0-beta.10 or newer)
 
 - NPCs look at who you are: answers, trades, a whole shop or hiring someone can be for some classes, job levels or magic levels only, with `needs: { class: fire_mage }`
 - Choose it in the NPC editor: the **all** button next to an answer or trade, or on the Role tab
